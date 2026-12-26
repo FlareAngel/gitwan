@@ -1,0 +1,736 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/config/app_config.dart';
+import '../../core/providers/app_providers.dart';
+import '../../core/theme/app_theme.dart';
+import '../../domain/models/repo_item.dart';
+import '../../domain/recommender/interest_engine.dart';
+import '../shared/widgets/repo_masonry_card.dart';
+
+class DiscoverScreen extends ConsumerStatefulWidget {
+  const DiscoverScreen({super.key});
+
+  @override
+  ConsumerState<DiscoverScreen> createState() => _DiscoverScreenState();
+}
+
+class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
+  final _searchController = TextEditingController();
+  final _scrollController = ScrollController();
+
+  String _selectedChannel = 'recommend'; // recommend | trending | stackId | custom:<id>
+  bool _aiExploreMode = false;
+  bool _isLoading = true;
+  bool _isTranslatingBatch = false;
+  String? _error;
+  String? _activeSearchQuery;
+  String? _statusNotice;
+
+  /// Top batch (freshly fetched on "换一批") and previous batch separated by
+  /// the 「上次看到这里」 divider per DESIGN_BLUEPRINT Section 3.1.
+  List<RepoItem> _topBatch = [];
+  List<RepoItem> _previousBatch = [];
+  List<RepoItem> _curatedPool = [];
+  final Set<String> _seenInSession = {};
+  int _round = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadChannelFeed);
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadChannelFeed({bool isShuffle = false, bool forceRefresh = false}) async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+      _statusNotice = null;
+    });
+
+    try {
+      final feedApi = ref.read(staticFeedApiProvider);
+      final githubApi = ref.read(githubApiProvider);
+      final profile = await ref.read(interestProfileProvider.future);
+      final followed = ref.read(followedLoginsProvider);
+      List<RepoItem> items = [];
+
+      if (_selectedChannel.startsWith('custom:')) {
+        final id = int.tryParse(_selectedChannel.substring(7));
+        final channels = await ref.read(appDatabaseProvider).listCustomChannels();
+        final rule = channels.where((c) => c.id == id).firstOrNull;
+        if (rule != null) {
+          items = await githubApi.searchRepositories(rule.buildGitHubQuery(), perPage: 24);
+          _statusNotice = '自定义频道「${rule.name}」实时检索结果';
+        }
+      } else if (_selectedChannel == 'recommend' || _selectedChannel == 'trending') {
+        try {
+          if (_curatedPool.isEmpty || forceRefresh) {
+            _curatedPool = await feedApi.fetchRollingCuratedPool(forceRefresh: forceRefresh);
+          }
+          items = List<RepoItem>.from(_curatedPool);
+          if (_selectedChannel == 'trending') {
+            items.sort((a, b) => (b.starsDelta24h * 20 + b.stars).compareTo(a.starsDelta24h * 20 + a.stars));
+          } else {
+            items = InterestEngine.rerank(
+              candidates: items,
+              profile: profile,
+              followedOwners: followed,
+              seenRepoIds: isShuffle ? _seenInSession : const {},
+              round: _round,
+            );
+          }
+        } catch (_) {
+          // Graceful fallback to live GitHub Search if static data branch not yet populated
+          final since = DateTime.now()
+              .subtract(const Duration(days: 14))
+              .toIso8601String()
+              .substring(0, 10);
+          items = await githubApi.searchRepositories('created:>$since stars:>50', perPage: 24);
+          _statusNotice = '静态源暂未就绪，已自动切至 GitHub 实时热门（可在设置配置数据源）';
+        }
+      } else {
+        // Built-in stack channel
+        try {
+          items = await feedApi.fetchChannel(_selectedChannel, forceRefresh: forceRefresh);
+          items = InterestEngine.rerank(
+            candidates: items,
+            profile: profile,
+            followedOwners: followed,
+            seenRepoIds: isShuffle ? _seenInSession : const {},
+            round: _round,
+          );
+        } catch (_) {
+          items = await githubApi.searchRepositories('topic:$_selectedChannel stars:>50', perPage: 24);
+          _statusNotice = '以下来自 GitHub 实时检索';
+        }
+      }
+
+      if (!mounted) return;
+      const batchLimit = 20;
+      if (isShuffle && _topBatch.isNotEmpty) {
+        final nextBatch = items
+            .where((r) => !_topBatch.any((old) => old.id == r.id))
+            .take(batchLimit)
+            .toList();
+        final fresh = nextBatch.isNotEmpty ? nextBatch : items.take(batchLimit).toList();
+        setState(() {
+          _previousBatch = [..._topBatch, ..._previousBatch].take(40).toList();
+          _topBatch = fresh;
+          _seenInSession.addAll(fresh.map((e) => e.id));
+          _isLoading = false;
+        });
+      } else {
+        final firstBatch = items.take(batchLimit).toList();
+        setState(() {
+          _topBatch = firstBatch;
+          _previousBatch = [];
+          _seenInSession
+            ..clear()
+            ..addAll(firstBatch.map((e) => e.id));
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = '加载失败：$e';
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _shuffleBatch() async {
+    HapticFeedback.selectionClick();
+    _round++;
+    if (_activeSearchQuery != null) {
+      await _runSearch(_activeSearchQuery!);
+      return;
+    }
+    await _loadChannelFeed(isShuffle: true);
+    if (_scrollController.hasClients) {
+      _scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  Future<void> _runSearch(String rawInput) async {
+    final q = rawInput.trim();
+    if (q.isEmpty) {
+      setState(() {
+        _activeSearchQuery = null;
+        _statusNotice = null;
+      });
+      await _loadChannelFeed();
+      return;
+    }
+
+    setState(() {
+      _activeSearchQuery = q;
+      _isLoading = true;
+      _error = null;
+      _statusNotice = null;
+    });
+
+    // Record tag click behavior if searching a #topic
+    if (q.startsWith('#') && q.length > 1) {
+      await recordUserBehavior(
+        ref,
+        repoId: 'search:$q',
+        eventType: 'tag_click',
+        topic: q.substring(1),
+      );
+    }
+
+    try {
+      final githubApi = ref.read(githubApiProvider);
+      if (_aiExploreMode) {
+        await _runAiExplore(q);
+        return;
+      }
+
+      // First match local 60-day curated Chinese pool, then append GitHub realtime search
+      final lower = q.replaceFirst('#', '').toLowerCase();
+      final localHits = _curatedPool.where((r) {
+        if (q.startsWith('#')) {
+          return r.topics.any((t) => t.toLowerCase().contains(lower));
+        }
+        return r.id.toLowerCase().contains(lower) ||
+            r.zhTitle.toLowerCase().contains(lower) ||
+            r.desc.toLowerCase().contains(lower) ||
+            r.topics.any((t) => t.toLowerCase().contains(lower));
+      }).toList();
+
+      final apiQuery = q.startsWith('#') ? 'topic:${q.substring(1)}' : q;
+      final remoteHits = await githubApi.searchRepositories(apiQuery, perPage: 20);
+      final localIds = localHits.map((e) => e.id.toLowerCase()).toSet();
+      final merged = [
+        ...localHits,
+        ...remoteHits.where((r) => !localIds.contains(r.id.toLowerCase())),
+      ];
+
+      if (!mounted) return;
+      setState(() {
+        _topBatch = merged;
+        _previousBatch = [];
+        _statusNotice = remoteHits.isNotEmpty
+            ? '以下包含 GitHub 实时检索结果（原仓极客卡），可按需点右侧按钮批量翻中文'
+            : null;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = '搜索失败：$e';
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _runAiExplore(String goal) async {
+    final ai = ref.read(aiClientProvider);
+    final githubApi = ref.read(githubApiProvider);
+    try {
+      final queries = await ai.extractExploreQueries(goal);
+      final candidateMap = <String, RepoItem>{};
+      for (final q in queries) {
+        final found = await githubApi.searchRepositories(q, perPage: 12);
+        for (final r in found) {
+          candidateMap[r.id.toLowerCase()] = r;
+        }
+      }
+      final candidates = candidateMap.values.toList();
+      if (candidates.isEmpty) {
+        setState(() {
+          _topBatch = [];
+          _statusNotice = 'AI 检索式 (${queries.join(' / ')}) 未命中仓库，请换个描述试试';
+          _isLoading = false;
+        });
+        return;
+      }
+      final curated = await ai.curateExploreResults(goal, candidates);
+      if (!mounted) return;
+      setState(() {
+        _topBatch = curated;
+        _previousBatch = [];
+        _statusNotice = 'AI 自然语言探索 · 检索式：${queries.join(' | ')}';
+        _isLoading = false;
+      });
+    } catch (e) {
+      // Smooth degradation to local / standard search per DESIGN_BLUEPRINT Section 5.5
+      final fallback = await githubApi.searchRepositories(goal, perPage: 18);
+      if (!mounted) return;
+      setState(() {
+        _topBatch = fallback;
+        _previousBatch = [];
+        _statusNotice = 'AI 暂不可用（$e），已平滑降级为 GitHub 实时检索';
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _batchTranslateRealtimeCards() async {
+    final targets = _topBatch.where((r) => r.isRealtimeSearch && !r.aiEnriched).toList();
+    if (targets.isEmpty) return;
+
+    setState(() => _isTranslatingBatch = true);
+    try {
+      final translations = await ref.read(aiClientProvider).batchTranslateRepos(targets);
+      if (!mounted) return;
+      setState(() {
+        _topBatch = _topBatch.map((r) {
+          final t = translations[r.id.toLowerCase()];
+          if (t == null) return r;
+          return r.copyWith(
+            zhTitle: t.zhTitle,
+            painPoint: t.painPoint.isNotEmpty ? t.painPoint : r.painPoint,
+            aiEnriched: true,
+          );
+        }).toList();
+        _isTranslatingBatch = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已通过 AI 翻译 ${translations.length} 个原仓卡片')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isTranslatingBatch = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('AI 批量翻译失败：$e')),
+      );
+    }
+  }
+
+  void _openRepo(RepoItem repo) {
+    recordUserBehavior(ref, repoId: repo.id, eventType: 'open', topic: repo.primaryTopic);
+    ref.read(appDatabaseProvider).upsertRepos([repo]);
+    context.push('/repo', extra: repo);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final customChannels = ref.watch(customChannelsProvider).valueOrNull ?? const [];
+    final hasUntranslatedRealtime = _topBatch.any((r) => r.isRealtimeSearch && !r.aiEnriched);
+
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Top aggregated search bar + AI Explore toggle
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 42,
+                      child: TextField(
+                        controller: _searchController,
+                        textInputAction: TextInputAction.search,
+                        onSubmitted: _runSearch,
+                        style: TextStyle(fontSize: 13.5, color: palette.inkPrimary),
+                        decoration: InputDecoration(
+                          hintText: _aiExploreMode
+                              ? 'AI 探索：如“轻量可离线跑的语音转文字工具”'
+                              : '搜索开源项目、#topic 标签…',
+                          hintStyle: TextStyle(fontSize: 13, color: palette.inkMuted),
+                          prefixIcon: Icon(
+                            _aiExploreMode ? Icons.auto_awesome_rounded : Icons.search_rounded,
+                            size: 19,
+                            color: _aiExploreMode ? palette.accent : palette.inkMuted,
+                          ),
+                          suffixIcon: _searchController.text.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.close_rounded, size: 17),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    _runSearch('');
+                                  },
+                                )
+                              : null,
+                          contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 12),
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Tooltip(
+                    message: '切换 AI 自然语言探索',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _aiExploreMode = !_aiExploreMode);
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        height: 42,
+                        padding: const EdgeInsets.symmetric(horizontal: 11),
+                        decoration: BoxDecoration(
+                          color: _aiExploreMode ? palette.accent : palette.card,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: _aiExploreMode ? palette.accent : palette.cardBorder,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.auto_awesome_rounded,
+                              size: 16,
+                              color: _aiExploreMode ? Colors.white : palette.accent,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'AI找',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: _aiExploreMode ? Colors.white : palette.inkPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Horizontal channel bar
+            SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                children: [
+                  _ChannelPill(
+                    label: '推荐',
+                    selected: _selectedChannel == 'recommend' && _activeSearchQuery == null,
+                    onTap: () {
+                      _searchController.clear();
+                      setState(() {
+                        _activeSearchQuery = null;
+                        _selectedChannel = 'recommend';
+                      });
+                      _loadChannelFeed();
+                    },
+                  ),
+                  _ChannelPill(
+                    label: '热榜',
+                    icon: Icons.local_fire_department_rounded,
+                    selected: _selectedChannel == 'trending' && _activeSearchQuery == null,
+                    onTap: () {
+                      _searchController.clear();
+                      setState(() {
+                        _activeSearchQuery = null;
+                        _selectedChannel = 'trending';
+                      });
+                      _loadChannelFeed();
+                    },
+                  ),
+                  ...AppConfig.builtInStacks.map(
+                    (s) => _ChannelPill(
+                      label: s.name,
+                      selected: _selectedChannel == s.id && _activeSearchQuery == null,
+                      onTap: () {
+                        _searchController.clear();
+                        setState(() {
+                          _activeSearchQuery = null;
+                          _selectedChannel = s.id;
+                        });
+                        _loadChannelFeed();
+                      },
+                    ),
+                  ),
+                  ...customChannels.map(
+                    (c) => _ChannelPill(
+                      label: '✦ ${c.name}',
+                      selected: _selectedChannel == 'custom:${c.id}' && _activeSearchQuery == null,
+                      onTap: () {
+                        _searchController.clear();
+                        setState(() {
+                          _activeSearchQuery = null;
+                          _selectedChannel = 'custom:${c.id}';
+                        });
+                        _loadChannelFeed();
+                      },
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6, top: 4, bottom: 4),
+                    child: ActionChip(
+                      label: const Text('+ 自定义', style: TextStyle(fontSize: 12)),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => context.go('/subscribe'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Notice banner + Manual "AI 批量翻中文" button for realtime search cards
+            if (_statusNotice != null || hasUntranslatedRealtime)
+              Container(
+                margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: palette.accentSoft,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: palette.accent.withValues(alpha: 0.25)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.info_outline_rounded, size: 15, color: palette.accent),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        _statusNotice ?? '当前为 GitHub 实时检索原仓极客卡',
+                        style: TextStyle(fontSize: 11.5, color: palette.inkSecondary),
+                      ),
+                    ),
+                    if (hasUntranslatedRealtime) ...[
+                      const SizedBox(width: 8),
+                      FilledButton.tonalIcon(
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: _isTranslatingBatch ? null : _batchTranslateRealtimeCards,
+                        icon: _isTranslatingBatch
+                            ? const SizedBox(
+                                width: 12,
+                                height: 12,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.translate_rounded, size: 14),
+                        label: const Text('AI 批量翻中文', style: TextStyle(fontSize: 11)),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+
+            // Main Masonry Feed
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: _shuffleBatch,
+                child: _buildFeedBody(palette),
+              ),
+            ),
+          ],
+        ),
+      ),
+      floatingActionButton: _topBatch.isNotEmpty && !_isLoading
+          ? FloatingActionButton.small(
+              heroTag: 'discover-shuffle-fab',
+              tooltip: '换一批',
+              backgroundColor: palette.card,
+              foregroundColor: palette.accent,
+              elevation: 2,
+              onPressed: _shuffleBatch,
+              child: const Icon(Icons.refresh_rounded),
+            )
+          : null,
+    );
+  }
+
+  Widget _buildFeedBody(GitWanPalette palette) {
+    if (_isLoading && _topBatch.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_error != null && _topBatch.isEmpty) {
+      return ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          const SizedBox(height: 60),
+          Icon(Icons.cloud_off_rounded, size: 48, color: palette.inkMuted),
+          const SizedBox(height: 12),
+          Text(
+            _error!,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: palette.inkSecondary, fontSize: 13),
+          ),
+          const SizedBox(height: 16),
+          Center(
+            child: FilledButton.icon(
+              onPressed: () => _loadChannelFeed(forceRefresh: true),
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text('重试加载'),
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (_topBatch.isEmpty) {
+      return ListView(
+        padding: const EdgeInsets.all(28),
+        children: [
+          const SizedBox(height: 60),
+          Icon(Icons.explore_off_rounded, size: 44, color: palette.inkMuted),
+          const SizedBox(height: 10),
+          Text(
+            '暂无匹配项目，下拉刷新或换个关键词试试',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: palette.inkMuted),
+          ),
+        ],
+      );
+    }
+
+    return CustomScrollView(
+      controller: _scrollController,
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+          sliver: SliverMasonryGrid.count(
+            crossAxisCount: 2,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childCount: _topBatch.length,
+            itemBuilder: (context, index) {
+              final repo = _topBatch[index];
+              return RepoMasonryCard(
+                repo: repo,
+                onTap: () => _openRepo(repo),
+                onTopicTap: (topic) {
+                  if (topic == '热度再起') return;
+                  _searchController.text = '#$topic';
+                  _runSearch('#$topic');
+                },
+              );
+            },
+          ),
+        ),
+        if (_previousBatch.isNotEmpty) ...[
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  Expanded(child: Divider(color: palette.cardBorder)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: palette.chipBg,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        '上次看到这里 · 下拉可继续换一批',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: palette.inkMuted,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(child: Divider(color: palette.cardBorder)),
+                ],
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(10, 4, 10, 80),
+            sliver: SliverMasonryGrid.count(
+              crossAxisCount: 2,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childCount: _previousBatch.length,
+              itemBuilder: (context, index) {
+                final repo = _previousBatch[index];
+                return RepoMasonryCard(
+                  repo: repo,
+                  onTap: () => _openRepo(repo),
+                  onTopicTap: (topic) {
+                    if (topic == '热度再起') return;
+                    _searchController.text = '#$topic';
+                    _runSearch('#$topic');
+                  },
+                );
+              },
+            ),
+          ),
+        ] else
+          const SliverToBoxAdapter(child: SizedBox(height: 80)),
+      ],
+    );
+  }
+}
+
+class _ChannelPill extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _ChannelPill({
+    required this.label,
+    this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(right: 6, top: 4, bottom: 4),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+          decoration: BoxDecoration(
+            color: selected ? palette.accent : palette.card,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected ? palette.accent : palette.cardBorder,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 13.5, color: selected ? Colors.white : palette.warning),
+                const SizedBox(width: 3),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? Colors.white : palette.inkSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

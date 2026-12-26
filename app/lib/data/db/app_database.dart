@@ -1,0 +1,558 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import '../../domain/models/repo_item.dart';
+
+part 'app_database.g.dart';
+
+/// 1. repos_cache: cached repo metadata, Chinese enrichment, and cover images.
+class ReposCache extends Table {
+  TextColumn get repoId => text()();
+  TextColumn get payloadJson => text()();
+  TextColumn get category => text().withDefault(const Constant('ai'))();
+  IntColumn get stars => integer().withDefault(const Constant(0))();
+  DateTimeColumn get fetchedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {repoId};
+}
+
+/// 2. readme_offline: offline cached raw/cleaned README markdown & metadata.
+class ReadmeOffline extends Table {
+  TextColumn get repoId => text()();
+  TextColumn get rawMarkdown => text()();
+  TextColumn get zhMarkdown => text().nullable()();
+  TextColumn get zhPath => text().nullable()();
+  TextColumn get cleanedText => text().withDefault(const Constant(''))();
+  IntColumn get sizeBytes => integer().withDefault(const Constant(0))();
+  DateTimeColumn get cachedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {repoId};
+}
+
+/// 3. user_collections: local custom folders (separate from GitHub Stars).
+class UserCollections extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text()();
+  TextColumn get description => text().withDefault(const Constant(''))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+/// 4. collection_items: many-to-many repo <-> collection + read-later flag.
+class CollectionItems extends Table {
+  TextColumn get repoId => text()();
+  IntColumn get collectionId => integer().withDefault(const Constant(0))();
+  BoolColumn get isReadLater => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get addedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {repoId, collectionId};
+}
+
+/// 5. repo_notes: private local Markdown notes for a repo.
+class RepoNotes extends Table {
+  TextColumn get repoId => text()();
+  TextColumn get content => text()();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {repoId};
+}
+
+/// 6. custom_channels: user-authored or AI-generated discovery channel rules.
+class CustomChannels extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text()();
+  TextColumn get query => text()();
+  TextColumn get lang => text().withDefault(const Constant(''))();
+  IntColumn get days => integer().withDefault(const Constant(30))();
+  IntColumn get minStars => integer().withDefault(const Constant(30))();
+  RealColumn get popularityWeight => real().withDefault(const Constant(0.5))();
+  TextColumn get boostWordsJson => text().withDefault(const Constant('[]'))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+/// 7. watched_releases: Release radar entries, pinned/muted state, read tag & AI summary cache.
+class WatchedReleases extends Table {
+  TextColumn get repoId => text()();
+  BoolColumn get isPinned => boolean().withDefault(const Constant(false))();
+  BoolColumn get isMuted => boolean().withDefault(const Constant(false))();
+  TextColumn get lastReadTag => text().nullable()();
+  TextColumn get latestTag => text().nullable()();
+  TextColumn get latestName => text().nullable()();
+  TextColumn get latestBody => text().nullable()();
+  TextColumn get latestHtmlUrl => text().nullable()();
+  TextColumn get latestPublishedAt => text().nullable()();
+  TextColumn get aiSummaryJson => text().nullable()();
+  DateTimeColumn get checkedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {repoId};
+}
+
+/// 8. activity_events: local behavior events powering explainable recommendations.
+class ActivityEvents extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get repoId => text()();
+  TextColumn get eventType => text()(); // open | read_seconds | star | unstar | bookmark | hide | tag_click | source_click | topic_fav
+  TextColumn get topic => text().withDefault(const Constant(''))();
+  RealColumn get value => real().withDefault(const Constant(1.0))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+/// 9. starred_repos: synced GitHub Starred repo IDs.
+class StarredRepos extends Table {
+  TextColumn get repoId => text()();
+  DateTimeColumn get starredAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {repoId};
+}
+
+/// 10. followed_owners: GitHub Following or local-only followed authors.
+class FollowedOwners extends Table {
+  TextColumn get login => text()();
+  TextColumn get avatarUrl => text().withDefault(const Constant(''))();
+  BoolColumn get syncedToGithub => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get followedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {login};
+}
+
+/// 11. feed_snapshots: offline-first cached JSON snapshots (manifest, dailies, weeks, channels).
+class FeedSnapshots extends Table {
+  TextColumn get cacheKey => text()();
+  TextColumn get payloadJson => text()();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {cacheKey};
+}
+
+@DriftDatabase(
+  tables: [
+    ReposCache,
+    ReadmeOffline,
+    UserCollections,
+    CollectionItems,
+    RepoNotes,
+    CustomChannels,
+    WatchedReleases,
+    ActivityEvents,
+    StarredRepos,
+    FollowedOwners,
+    FeedSnapshots,
+  ],
+)
+class AppDatabase extends _$AppDatabase {
+  AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
+
+  @override
+  int get schemaVersion => 1;
+
+  // --- Feed Snapshots ---
+  Future<void> saveFeedSnapshot(String key, String payloadJson) async {
+    await into(feedSnapshots).insertOnConflictUpdate(
+      FeedSnapshotsCompanion.insert(
+        cacheKey: key,
+        payloadJson: payloadJson,
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  Future<String?> getFeedSnapshot(String key) async {
+    final row = await (select(feedSnapshots)..where((t) => t.cacheKey.equals(key)))
+        .getSingleOrNull();
+    return row?.payloadJson;
+  }
+
+  // --- Repos Cache ---
+  Future<void> upsertRepos(List<RepoItem> items) async {
+    await batch((b) {
+      b.insertAllOnConflictUpdate(
+        reposCache,
+        items
+            .map(
+              (r) => ReposCacheCompanion.insert(
+                repoId: r.id,
+                payloadJson: r.toJsonString(),
+                category: Value(r.category),
+                stars: Value(r.stars),
+                fetchedAt: Value(DateTime.now()),
+              ),
+            )
+            .toList(),
+      );
+    });
+  }
+
+  Future<RepoItem?> getCachedRepo(String repoId) async {
+    final row = await (select(reposCache)..where((t) => t.repoId.equals(repoId)))
+        .getSingleOrNull();
+    if (row == null) return null;
+    return RepoItem.fromJson(jsonDecode(row.payloadJson) as Map<String, dynamic>);
+  }
+
+  Future<List<RepoItem>> getCachedReposByIds(List<String> ids) async {
+    if (ids.isEmpty) return [];
+    final rows = await (select(reposCache)..where((t) => t.repoId.isIn(ids))).get();
+    return rows
+        .map((r) => RepoItem.fromJson(jsonDecode(r.payloadJson) as Map<String, dynamic>))
+        .toList();
+  }
+
+  // --- Offline README ---
+  Future<void> saveOfflineReadme({
+    required String repoId,
+    required String rawMarkdown,
+    String? zhMarkdown,
+    String? zhPath,
+    String cleanedText = '',
+  }) async {
+    final bytes = utf8.encode(rawMarkdown).length + utf8.encode(zhMarkdown ?? '').length;
+    await into(readmeOffline).insertOnConflictUpdate(
+      ReadmeOfflineCompanion.insert(
+        repoId: repoId,
+        rawMarkdown: rawMarkdown,
+        zhMarkdown: Value(zhMarkdown),
+        zhPath: Value(zhPath),
+        cleanedText: Value(cleanedText),
+        sizeBytes: Value(bytes),
+        cachedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  Future<ReadmeOfflineData?> getOfflineReadme(String repoId) {
+    return (select(readmeOffline)..where((t) => t.repoId.equals(repoId))).getSingleOrNull();
+  }
+
+  Future<List<ReadmeOfflineData>> listOfflineReadmes() {
+    return (select(readmeOffline)..orderBy([(t) => OrderingTerm.desc(t.cachedAt)])).get();
+  }
+
+  Future<int> totalOfflineReadmeBytes() async {
+    final rows = await select(readmeOffline).get();
+    return rows.fold<int>(0, (sum, r) => sum + r.sizeBytes);
+  }
+
+  Future<void> clearOfflineReadmes() => delete(readmeOffline).go();
+
+  // --- Stars ---
+  Future<Set<String>> getStarredIds() async {
+    final rows = await select(starredRepos).get();
+    return rows.map((e) => e.repoId).toSet();
+  }
+
+  Future<void> replaceStarredIds(List<String> repoIds) async {
+    await transaction(() async {
+      await delete(starredRepos).go();
+      await batch((b) {
+        b.insertAllOnConflictUpdate(
+          starredRepos,
+          repoIds.map((id) => StarredReposCompanion.insert(repoId: id)).toList(),
+        );
+      });
+    });
+  }
+
+  Future<void> setStarred(String repoId, bool starred) async {
+    if (starred) {
+      await into(starredRepos).insertOnConflictUpdate(
+        StarredReposCompanion.insert(repoId: repoId, starredAt: Value(DateTime.now())),
+      );
+    } else {
+      await (delete(starredRepos)..where((t) => t.repoId.equals(repoId))).go();
+    }
+  }
+
+  // --- Followed Owners ---
+  Future<Set<String>> getFollowedLogins() async {
+    final rows = await select(followedOwners).get();
+    return rows.map((e) => e.login.toLowerCase()).toSet();
+  }
+
+  Future<void> setFollowedOwner(String login, bool follow, {String avatarUrl = '', bool synced = false}) async {
+    if (follow) {
+      await into(followedOwners).insertOnConflictUpdate(
+        FollowedOwnersCompanion.insert(
+          login: login.toLowerCase(),
+          avatarUrl: Value(avatarUrl),
+          syncedToGithub: Value(synced),
+          followedAt: Value(DateTime.now()),
+        ),
+      );
+    } else {
+      await (delete(followedOwners)..where((t) => t.login.equals(login.toLowerCase()))).go();
+    }
+  }
+
+  // --- Collections & Read Later ---
+  Future<List<UserCollection>> listCollections() {
+    return (select(userCollections)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).get();
+  }
+
+  Future<int> createCollection(String name, {String description = ''}) {
+    return into(userCollections).insert(
+      UserCollectionsCompanion.insert(name: name, description: Value(description)),
+    );
+  }
+
+  Future<void> deleteCollection(int id) async {
+    await (delete(collectionItems)..where((t) => t.collectionId.equals(id))).go();
+    await (delete(userCollections)..where((t) => t.id.equals(id))).go();
+  }
+
+  Future<void> setReadLater(String repoId, bool readLater) async {
+    if (readLater) {
+      await into(collectionItems).insertOnConflictUpdate(
+        CollectionItemsCompanion.insert(
+          repoId: repoId,
+          collectionId: const Value(0),
+          isReadLater: const Value(true),
+          addedAt: Value(DateTime.now()),
+        ),
+      );
+    } else {
+      await (delete(collectionItems)
+            ..where((t) => t.repoId.equals(repoId) & t.collectionId.equals(0)))
+          .go();
+    }
+  }
+
+  Future<bool> isReadLater(String repoId) async {
+    final row = await (select(collectionItems)
+          ..where((t) => t.repoId.equals(repoId) & t.collectionId.equals(0) & t.isReadLater.equals(true)))
+        .getSingleOrNull();
+    return row != null;
+  }
+
+  Future<List<String>> getReadLaterRepoIds() async {
+    final rows = await (select(collectionItems)
+          ..where((t) => t.isReadLater.equals(true))
+          ..orderBy([(t) => OrderingTerm.desc(t.addedAt)]))
+        .get();
+    return rows.map((e) => e.repoId).toSet().toList();
+  }
+
+  Future<void> addRepoToCollection(String repoId, int collectionId) async {
+    await into(collectionItems).insertOnConflictUpdate(
+      CollectionItemsCompanion.insert(
+        repoId: repoId,
+        collectionId: Value(collectionId),
+        isReadLater: const Value(false),
+        addedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  Future<void> removeRepoFromCollection(String repoId, int collectionId) async {
+    await (delete(collectionItems)
+          ..where((t) => t.repoId.equals(repoId) & t.collectionId.equals(collectionId)))
+        .go();
+  }
+
+  Future<List<String>> getCollectionRepoIds(int collectionId) async {
+    final rows = await (select(collectionItems)
+          ..where((t) => t.collectionId.equals(collectionId))
+          ..orderBy([(t) => OrderingTerm.desc(t.addedAt)]))
+        .get();
+    return rows.map((e) => e.repoId).toList();
+  }
+
+  // --- Notes ---
+  Future<RepoNote?> getNote(String repoId) {
+    return (select(repoNotes)..where((t) => t.repoId.equals(repoId))).getSingleOrNull();
+  }
+
+  Future<List<RepoNote>> listNotes() {
+    return (select(repoNotes)..orderBy([(t) => OrderingTerm.desc(t.updatedAt)])).get();
+  }
+
+  Future<void> saveNote(String repoId, String content) async {
+    if (content.trim().isEmpty) {
+      await (delete(repoNotes)..where((t) => t.repoId.equals(repoId))).go();
+      return;
+    }
+    await into(repoNotes).insertOnConflictUpdate(
+      RepoNotesCompanion.insert(
+        repoId: repoId,
+        content: content,
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  // --- Custom Channels ---
+  Future<List<CustomChannelRule>> listCustomChannels() async {
+    final rows = await (select(customChannels)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).get();
+    return rows
+        .map(
+          (r) => CustomChannelRule(
+            id: r.id,
+            name: r.name,
+            query: r.query,
+            lang: r.lang,
+            days: r.days,
+            minStars: r.minStars,
+            popularityWeight: r.popularityWeight,
+            boostWords: (jsonDecode(r.boostWordsJson) as List<dynamic>).map((e) => e.toString()).toList(),
+          ),
+        )
+        .toList();
+  }
+
+  Future<int> saveCustomChannel(CustomChannelRule rule) {
+    if (rule.id != null) {
+      return (update(customChannels)..where((t) => t.id.equals(rule.id!))).write(
+        CustomChannelsCompanion(
+          name: Value(rule.name),
+          query: Value(rule.query),
+          lang: Value(rule.lang),
+          days: Value(rule.days),
+          minStars: Value(rule.minStars),
+          popularityWeight: Value(rule.popularityWeight),
+          boostWordsJson: Value(jsonEncode(rule.boostWords)),
+        ),
+      );
+    }
+    return into(customChannels).insert(
+      CustomChannelsCompanion.insert(
+        name: rule.name,
+        query: rule.query,
+        lang: Value(rule.lang),
+        days: Value(rule.days),
+        minStars: Value(rule.minStars),
+        popularityWeight: Value(rule.popularityWeight),
+        boostWordsJson: Value(jsonEncode(rule.boostWords)),
+      ),
+    );
+  }
+
+  Future<void> deleteCustomChannel(int id) {
+    return (delete(customChannels)..where((t) => t.id.equals(id))).go();
+  }
+
+  // --- Watched Releases (Release Radar) ---
+  Future<List<WatchedRelease>> listWatchedReleases() {
+    return (select(watchedReleases)
+          ..orderBy([
+            (t) => OrderingTerm.desc(t.isPinned),
+            (t) => OrderingTerm.desc(t.latestPublishedAt),
+          ]))
+        .get();
+  }
+
+  Future<void> upsertWatchedRelease(WatchedReleasesCompanion entry) {
+    return into(watchedReleases).insertOnConflictUpdate(entry);
+  }
+
+  Future<void> markReleaseRead(String repoId, String tagName) async {
+    await (update(watchedReleases)..where((t) => t.repoId.equals(repoId)))
+        .write(WatchedReleasesCompanion(lastReadTag: Value(tagName)));
+  }
+
+  Future<void> setReleasePinned(String repoId, bool pinned) async {
+    final existing = await (select(watchedReleases)..where((t) => t.repoId.equals(repoId))).getSingleOrNull();
+    if (existing == null) {
+      await into(watchedReleases).insert(
+        WatchedReleasesCompanion.insert(repoId: repoId, isPinned: Value(pinned)),
+      );
+    } else {
+      await (update(watchedReleases)..where((t) => t.repoId.equals(repoId)))
+          .write(WatchedReleasesCompanion(isPinned: Value(pinned)));
+    }
+  }
+
+  Future<void> setReleaseMuted(String repoId, bool muted) async {
+    final existing = await (select(watchedReleases)..where((t) => t.repoId.equals(repoId))).getSingleOrNull();
+    if (existing == null) {
+      await into(watchedReleases).insert(
+        WatchedReleasesCompanion.insert(repoId: repoId, isMuted: Value(muted)),
+      );
+    } else {
+      await (update(watchedReleases)..where((t) => t.repoId.equals(repoId)))
+          .write(WatchedReleasesCompanion(isMuted: Value(muted)));
+    }
+  }
+
+  Future<void> saveReleaseAiSummary(String repoId, String summaryJson) async {
+    await (update(watchedReleases)..where((t) => t.repoId.equals(repoId)))
+        .write(WatchedReleasesCompanion(aiSummaryJson: Value(summaryJson)));
+  }
+
+  // --- Activity Events ---
+  Future<void> logActivity({
+    required String repoId,
+    required String eventType,
+    String topic = '',
+    double value = 1.0,
+  }) async {
+    await into(activityEvents).insert(
+      ActivityEventsCompanion.insert(
+        repoId: repoId,
+        eventType: eventType,
+        topic: Value(topic.toLowerCase()),
+        value: Value(value),
+        createdAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  Future<List<ActivityEvent>> getRecentEvents({int days = 30}) {
+    final cutoff = DateTime.now().subtract(Duration(days: days));
+    return (select(activityEvents)
+          ..where((t) => t.createdAt.isBiggerOrEqualValue(cutoff))
+          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+        .get();
+  }
+
+  Future<List<String>> getRecentViewedRepoIds({int limit = 60}) async {
+    final rows = await (select(activityEvents)
+          ..where((t) => t.eventType.equals('open'))
+          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])
+          ..limit(limit * 2))
+        .get();
+    final seen = <String>{};
+    final result = <String>[];
+    for (final r in rows) {
+      if (seen.add(r.repoId)) {
+        result.add(r.repoId);
+        if (result.length >= limit) break;
+      }
+    }
+    return result;
+  }
+
+  Future<void> clearAllLocalData() async {
+    await transaction(() async {
+      await delete(reposCache).go();
+      await delete(readmeOffline).go();
+      await delete(collectionItems).go();
+      await delete(userCollections).go();
+      await delete(repoNotes).go();
+      await delete(customChannels).go();
+      await delete(watchedReleases).go();
+      await delete(activityEvents).go();
+      await delete(starredRepos).go();
+      await delete(followedOwners).go();
+      await delete(feedSnapshots).go();
+    });
+  }
+}
+
+LazyDatabase _openConnection() {
+  return LazyDatabase(() async {
+    final dir = await getApplicationDocumentsDirectory();
+    final file = File(p.join(dir.path, 'gitwan.sqlite'));
+    return NativeDatabase.createInBackground(file);
+  });
+}

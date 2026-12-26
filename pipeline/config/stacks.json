@@ -1,0 +1,106 @@
+[
+  {
+    "id": "ai",
+    "name": "AI & Agent",
+    "description": "LLM、AI Agent、推理框架、多模态与机器学习工具",
+    "queries": [
+      "topic:llm stars:>80",
+      "topic:ai-agent stars:>50"
+    ],
+    "topics": ["ai", "llm", "agent", "ai-agent", "machine-learning", "rag", "mcp", "vlm", "diffusion", "inference", "deep-learning", "ollama", "openai", "langchain"],
+    "languages": ["Python"],
+    "keywords": ["llm", "agent", "model", "gpt", "inference", "rag", "embedding", "prompt", "transformer", "neural", "mcp", "multimodal"],
+    "minStars": 50
+  },
+  {
+    "id": "productivity",
+    "name": "效率工具",
+    "description": "CLI、终端增强、知识管理、自动化与桌面效率应用",
+    "queries": [
+      "topic:productivity stars:>80",
+      "topic:cli stars:>100"
+    ],
+    "topics": ["productivity", "cli", "terminal", "developer-tools", "automation", "markdown", "note-taking", "workflow", "launcher", "desktop-app", "self-hosted"],
+    "languages": [],
+    "keywords": ["cli", "terminal", "productivity", "notes", "obsidian", "workflow", "automation", "bookmark", "desktop", "launcher", "editor", "clipboard"],
+    "minStars": 60
+  },
+  {
+    "id": "cross-platform",
+    "name": "Flutter / 跨端",
+    "description": "Flutter、React Native、Tauri、Electron 与移动端开发框架",
+    "queries": [
+      "topic:flutter stars:>40",
+      "topic:tauri stars:>60"
+    ],
+    "topics": ["flutter", "dart", "react-native", "tauri", "electron", "android", "ios", "swift", "kotlin", "cross-platform", "mobile"],
+    "languages": ["Dart", "Swift", "Kotlin"],
+    "keywords": ["flutter", "dart", "android", "ios", "mobile", "tauri", "electron", "cross-platform", "react native", "swiftui", "jetpack compose"],
+    "minStars": 40
+  },
+  {
+    "id": "web",
+    "name": "前端 & Web",
+    "description": "TypeScript、React、Vue、Next.js、CSS 动效与现代 Web 工程",
+    "queries": [
+      "topic:typescript stars:>120",
+      "topic:nextjs stars:>80"
+    ],
+    "topics": ["frontend", "web", "react", "vue", "nextjs", "svelte", "typescript", "tailwindcss", "ui", "css", "vite", "browser"],
+    "languages": ["TypeScript", "JavaScript", "Vue", "Svelte", "HTML", "CSS"],
+    "keywords": ["react", "vue", "nextjs", "frontend", "css", "tailwind", "component", "browser", "webgl", "canvas", "svelte", "astro"],
+    "minStars": 80
+  },
+  {
+    "id": "backend",
+    "name": "后端 & 云原生",
+    "description": "Go、数据库、分布式系统、Kubernetes、Docker 与服务端架构",
+    "queries": [
+      "topic:golang stars:>100",
+      "topic:docker stars:>100"
+    ],
+    "topics": ["backend", "golang", "database", "kubernetes", "docker", "cloud-native", "microservices", "devops", "sql", "postgres", "redis", "api", "proxy", "networking"],
+    "languages": ["Go", "Java", "C#"],
+    "keywords": ["database", "server", "kubernetes", "docker", "proxy", "gateway", "postgres", "sqlite", "distributed", "microservice", "devops", "cloud"],
+    "minStars": 80
+  },
+  {
+    "id": "rust-sys",
+    "name": "Rust / 系统",
+    "description": "Rust、Zig、C/C++、操作系统、编译器与高性能底层基础设施",
+    "queries": [
+      "language:Rust stars:>80",
+      "language:Zig stars:>50"
+    ],
+    "topics": ["rust", "zig", "systems-programming", "compiler", "os", "kernel", "wasm", "webassembly", "performance", "linux", "c", "cpp"],
+    "languages": ["Rust", "Zig", "C", "C++"],
+    "keywords": ["rust", "zig", "kernel", "compiler", "wasm", "allocator", "runtime", "async", "linux", "ebpf", "syscall", "parser"],
+    "minStars": 50
+  },
+  {
+    "id": "hardware",
+    "name": "硬件 & 机器人",
+    "description": "嵌入式、ESP32、ROS、物联网、3D 打印与开源硬件",
+    "queries": [
+      "topic:robotics stars:>40",
+      "topic:esp32 stars:>40"
+    ],
+    "topics": ["hardware", "robotics", "embedded", "esp32", "arduino", "iot", "ros", "ros2", "fpga", "firmware", "3d-printing", "raspberry-pi", "pcb"],
+    "languages": ["C", "Verilog", "SystemVerilog"],
+    "keywords": ["esp32", "arduino", "robot", "robotics", "firmware", "embedded", "iot", "raspberry", "sensor", "pcb", "fpga", "drone", "stm32"],
+    "minStars": 30
+  },
+  {
+    "id": "fun-game",
+    "name": "游戏 & 创意",
+    "description": "游戏引擎、独立游戏、生成艺术、音频合成与极客整活项目",
+    "queries": [
+      "topic:game-engine stars:>50",
+      "topic:gamedev stars:>50"
+    ],
+    "topics": ["game", "gamedev", "game-engine", "godot", "unity", "shader", "creative-coding", "audio", "music", "emulator", "retro", "graphics", "3d"],
+    "languages": ["GDScript", "GLSL", "Lua"],
+    "keywords": ["game", "engine", "shader", "godot", "emulator", "retro", "synth", "audio", "3d", "raytracing", "voxel", "creative"],
+    "minStars": 40
+  }
+]

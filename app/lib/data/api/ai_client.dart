@@ -178,8 +178,11 @@ class AiClient {
     var outputChars = 0;
     var buffer = '';
 
-    await for (final chunk in stream) {
-      buffer += utf8.decode(chunk, allowMalformed: true);
+    var terminal = false;
+    var truncated = false;
+    try {
+    await for (final chunk in const Utf8Decoder(allowMalformed: true).bind(stream)) {
+      buffer += chunk;
       final lines = buffer.split('\n');
       buffer = lines.removeLast();
 
@@ -187,12 +190,17 @@ class AiClient {
         final line = rawLine.trim();
         if (!line.startsWith('data:')) continue;
         final data = line.substring(5).trim();
-        if (data == '[DONE]' || data.isEmpty) continue;
+        if (data.isEmpty) continue;
+        if (data == '[DONE]') { terminal = true; continue; }
         try {
           final parsed = jsonDecode(data) as Map<String, dynamic>;
           final choices = parsed['choices'] as List<dynamic>? ?? const [];
           if (choices.isEmpty) continue;
-          final delta = (choices.first as Map<String, dynamic>)['delta'] as Map<String, dynamic>?;
+          final choice = choices.first as Map<String, dynamic>;
+          final reason = choice['finish_reason'];
+          if (reason == 'stop') terminal = true;
+          if (reason == 'length' || reason == 'content_filter') truncated = true;
+          final delta = choice['delta'] as Map<String, dynamic>?;
           final token = delta?['content']?.toString();
           if (token != null && token.isNotEmpty) {
             outputChars += token.length;
@@ -204,8 +212,11 @@ class AiClient {
       }
     }
 
-    final inputChars = fullMessages.fold<int>(0, (s, m) => s + (m['content']?.length ?? 0));
-    await _recordTokenUsage(((inputChars + outputChars) / 2.6).ceil());
+    if (!terminal || truncated) throw const FormatException('AI 流未完整结束，已收到的内容可保留但不会进入缓存');
+    } finally {
+      final inputChars = fullMessages.fold<int>(0, (s, m) => s + (m['content']?.length ?? 0));
+      await _recordTokenUsage(((inputChars + outputChars) / 2.6).ceil());
+    }
   }
 
   static Map<String, dynamic> extractJsonObject(String raw) {

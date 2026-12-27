@@ -537,6 +537,7 @@ export function ReadmeReaderModal() {
         {showAiDrawer && processed && (
           <div className="fixed inset-y-0 right-0 z-30 flex w-full max-w-[390px] shadow-2xl sm:static sm:w-auto sm:shadow-none">
             <AiCompanionDrawer
+              key={repo.id}
               repo={repo}
               markdown={activeMarkdown}
               sections={processed.sections}

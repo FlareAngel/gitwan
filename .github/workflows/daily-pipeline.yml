@@ -21,6 +21,7 @@ concurrency:
 
 jobs:
   build-and-publish-data:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout main repository
@@ -84,3 +85,25 @@ jobs:
           git commit -m "chore(data): update daily GitWan static feed ($(date -u +%Y-%m-%d))"
           git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
           git push --force origin data
+
+      - name: Upload Pages artifact (opt-in)
+        if: vars.GITWAN_PAGES_ACTIONS == '1'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-data
+
+  deploy-pages:
+    if: github.ref == 'refs/heads/main' && vars.GITWAN_PAGES_ACTIONS == '1'
+    needs: build-and-publish-data
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Pages directly
+        id: deployment
+        uses: actions/deploy-pages@v4

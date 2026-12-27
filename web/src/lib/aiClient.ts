@@ -131,6 +131,9 @@ export async function* aiStreamChat(
   let buffer = '';
   let outputChars = 0;
 
+  let terminal = false;
+  let truncated = false;
+  try {
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -142,9 +145,13 @@ export async function* aiStreamChat(
       const line = rawLine.trim();
       if (!line.startsWith('data:')) continue;
       const payload = line.slice(5).trim();
-      if (!payload || payload === '[DONE]') continue;
+      if (!payload) continue;
+      if (payload === '[DONE]') { terminal = true; continue; }
       try {
         const parsed = JSON.parse(payload);
+        const reason = parsed?.choices?.[0]?.finish_reason;
+        if (reason === 'stop') terminal = true;
+        if (reason === 'length' || reason === 'content_filter') truncated = true;
         const delta = parsed?.choices?.[0]?.delta?.content;
         if (typeof delta === 'string' && delta.length > 0) {
           outputChars += delta.length;
@@ -156,8 +163,13 @@ export async function* aiStreamChat(
     }
   }
 
-  const inputChars = fullMessages.reduce((sum, m) => sum + m.content.length, 0);
-  cfg.onTokensUsed(Math.ceil((inputChars + outputChars) / 2.6));
+  if (!terminal || truncated) throw new Error('AI 流未完整结束，已收到的内容可保留但不会进入缓存');
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+    const inputChars = fullMessages.reduce((sum, m) => sum + m.content.length, 0);
+    cfg.onTokensUsed(Math.ceil((inputChars + outputChars) / 2.6));
+  }
 }
 
 export async function aiExtractExploreQueries(cfg: AiRuntimeConfig, userGoal: string): Promise<string[]> {

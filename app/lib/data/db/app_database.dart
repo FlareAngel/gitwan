@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../domain/models/repo_item.dart';
+import '../../domain/models/ai_archive.dart';
 
 part 'app_database.g.dart';
 
@@ -155,7 +156,42 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  // Raw SQLite table: intentionally independent from generated Drift tables.
+  // Existing schema-v1 rows and notes are not rewritten or removed.
+  Future<void> _createAiArchive() async {
+    await customStatement('CREATE TABLE IF NOT EXISTS ai_archive (id TEXT PRIMARY KEY, repo_id TEXT NOT NULL, updated_at INTEGER NOT NULL, payload_json TEXT NOT NULL)');
+    await customStatement('CREATE INDEX IF NOT EXISTS ai_archive_repo_idx ON ai_archive(repo_id, updated_at DESC)');
+  }
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) async { await m.createAll(); await _createAiArchive(); },
+    onUpgrade: (m, from, to) async { if (from < 2) await _createAiArchive(); },
+  );
+
+  Future<void> saveAiArchive(AiArchiveEntry entry) async {
+    await customStatement('INSERT INTO ai_archive(id, repo_id, updated_at, payload_json) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET repo_id=excluded.repo_id, updated_at=excluded.updated_at, payload_json=excluded.payload_json',
+      [entry.id, entry.repoId.toLowerCase(), entry.updatedAt, jsonEncode(entry.toJson())]);
+  }
+
+  Future<List<AiArchiveEntry>> listAiArchive(String repoId) async {
+    final rows = await customSelect('SELECT payload_json FROM ai_archive WHERE repo_id=? ORDER BY updated_at DESC',
+      variables:[Variable<String>(repoId.toLowerCase())]).get();
+    return rows.map((r) => AiArchiveEntry.fromJson(jsonDecode(r.read<String>('payload_json')) as Map<String,dynamic>)).toList();
+  }
+
+  Future<void> deleteAiArchive(String id) async {
+    await customStatement('DELETE FROM ai_archive WHERE id=?',[id]);
+  }
+
+  Future<void> appendAiArchiveNote(String repoId, String markdown) async {
+    await transaction(() async {
+      final old = (await getNote(repoId))?.content ?? '';
+      await saveNote(repoId, appendAiNote(old,markdown));
+    });
+  }
 
   // --- Feed Snapshots ---
   Future<void> saveFeedSnapshot(String key, String payloadJson) async {
@@ -545,6 +581,7 @@ class AppDatabase extends _$AppDatabase {
       await delete(starredRepos).go();
       await delete(followedOwners).go();
       await delete(feedSnapshots).go();
+      await customStatement('DELETE FROM ai_archive');
     });
   }
 }

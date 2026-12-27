@@ -12,6 +12,7 @@ import '../../core/network/dio_client.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../domain/models/repo_item.dart';
+import '../../domain/models/ai_archive.dart';
 import '../shared/widgets/geek_poster_card.dart';
 
 /// Stage-1 lightweight graphic detail screen:
@@ -37,6 +38,7 @@ class _RepoDetailScreenState extends ConsumerState<RepoDetailScreen> {
   void initState() {
     super.initState();
     Future.microtask(_loadNote);
+    Future.microtask(_loadArchiveBrief);
   }
 
   @override
@@ -60,7 +62,9 @@ class _RepoDetailScreenState extends ConsumerState<RepoDetailScreen> {
   }
 
   Future<void> _openNoteEditor() async {
-    final ctrl = TextEditingController(text: _noteText);
+    final existing = await ref.read(appDatabaseProvider).getNote(widget.repo.id);
+    if (!mounted) return;
+    final ctrl = TextEditingController(text: existing?.content ?? '');
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -225,29 +229,47 @@ class _RepoDetailScreenState extends ConsumerState<RepoDetailScreen> {
     );
   }
 
-  Future<void> _generateAiQuickBrief() async {
-    setState(() => _loadingAiBrief = true);
+  String get _briefContext => 'Repo: ${widget.repo.id}\nLanguage: ${widget.repo.language}\nTopics: ${widget.repo.topics.join(", ")}\nDescription: ${widget.repo.desc}';
+
+  Future<void> _loadArchiveBrief() async {
+    if (!mounted) return;
     try {
-      final ai = ref.read(aiClientProvider);
-      final res = await ai.complete(
-        systemPrompt: '你是开源项目速览专家。用 3 条简洁中文要点介绍这个项目的核心用途、适用场景与上手门槛，总字数不超过 140 字。',
-        userPrompt:
-            'Repo: ${widget.repo.id}\nLanguage: ${widget.repo.language}\nTopics: ${widget.repo.topics.join(", ")}\nDescription: ${widget.repo.desc}',
-      );
-      if (mounted) {
-        setState(() {
-          _aiQuickBrief = res.content;
-          _loadingAiBrief = false;
-        });
+      final settings=ref.read(settingsProvider);
+      final p=aiProviderIdentity(settings.aiBaseUrl), m=settings.aiModel.trim();
+      final rows=await ref.read(appDatabaseProvider).listAiArchive(widget.repo.id);
+      for(final e in rows){
+        if(e.reusable('brief',_briefContext,p,m,'项目 AI 速览')){
+          if(mounted) setState(()=>_aiQuickBrief=e.messages.last['content']);
+          return;
+        }
       }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _loadingAiBrief = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('AI 快速解读失败：$e')),
-        );
+    } catch (_) { /* Explicit generation remains available. */ }
+  }
+
+  Future<void> _generateAiQuickBrief() async {
+    if (_loadingAiBrief) return;
+    setState(() => _loadingAiBrief = true);
+    final db=ref.read(appDatabaseProvider), ai=ref.read(aiClientProvider);
+    final s=ref.read(settingsProvider), p=aiProviderIdentity(s.aiBaseUrl), m=s.aiModel.trim();
+    final context=_briefContext, repoId=widget.repo.id;
+    try {
+      final rows=await db.listAiArchive(repoId);
+      for(final e in rows){
+        if(e.reusable('brief',context,p,m,'项目 AI 速览')){
+          if(mounted) setState(()=>_aiQuickBrief=e.messages.last['content']);return;
+        }
       }
-    }
+      var entry=AiArchiveEntry.start(repoId:repoId,kind:'brief',context:context,provider:p,model:m,question:'项目 AI 速览');
+      await db.saveAiArchive(entry);
+      try {
+        final res=await ai.complete(systemPrompt:'你是开源项目速览专家。用 3 条简洁中文要点介绍核心用途、适用场景与上手门槛，总字数不超过 140 字。',userPrompt:context);
+        entry=entry.change(status:res.content.trim().isEmpty?'failed':'complete',tokens:res.estimatedTokens,messages:[entry.messages.first,{'role':'assistant','content':res.content}]);
+        await db.saveAiArchive(entry);
+        if(mounted) setState(()=>_aiQuickBrief=res.content);
+      } catch (_) { await db.saveAiArchive(entry.change(status:'failed')); rethrow; }
+    } catch (_) {
+      if(mounted) ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content:Text('AI 速览生成或保存失败，请检查配置。')));
+    } finally { if(mounted) setState(()=>_loadingAiBrief=false); }
   }
 
   void _openFullScreenGallery(List<String> urls, int initialIndex) {

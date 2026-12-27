@@ -42,7 +42,6 @@ jobs:
           flutter test
 
       - name: Decode Android release keystore (if configured in Secrets)
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         working-directory: app/android
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -50,13 +49,18 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > release-keystore.jks
-          cat <<EOF > key.properties
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > release-keystore.jks
+            cat <<EOF > key.properties
           storePassword=$ANDROID_KEYSTORE_PASSWORD
           keyPassword=$ANDROID_KEY_PASSWORD
           keyAlias=$ANDROID_KEY_ALIAS
-          storeFile=release-keystore.jks
+          storeFile=$PWD/release-keystore.jks
           EOF
+            echo "Release keystore configured cleanly."
+          else
+            echo "No ANDROID_KEYSTORE_BASE64 secret configured; falling back to debug signing."
+          fi
 
       - name: Build Android Release APK
         working-directory: app
@@ -66,8 +70,10 @@ jobs:
             --dart-define=GITWAN_REPO_NAME=${{ github.event.repository.name }}
 
       - name: Prepare release artifacts & SHA256
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          VERSION="${GITHUB_REF_NAME:-${{ inputs.tag || 'v1.0.0' }}}"
+          VERSION="${GITHUB_REF_NAME:-${INPUT_TAG:-v1.0.0}}"
           mkdir -p release-dist
           cp app/build/app/outputs/flutter-apk/app-release.apk "release-dist/GitWan-${VERSION}-android-universal.apk"
           (cd release-dist && sha256sum *.apk > SHA256SUMS.txt)

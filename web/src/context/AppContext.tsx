@@ -173,6 +173,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => setGitHubRateLimitListener(null);
   }, []);
 
+  // Lock background page scrolling while detail modal or fullscreen README reader is open
+  // so the browser does not render a redundant outer scrollbar next to the modal scrollbar.
+  useEffect(() => {
+    const hasModal = Boolean(activeDetailRepo || activeReaderRepo);
+    if (!hasModal) return;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+    };
+  }, [activeDetailRepo, activeReaderRepo]);
+
   // Sync URL hash with active tab
   const setActiveTab = useCallback((tab: ActiveTab) => {
     setActiveTabState(tab);

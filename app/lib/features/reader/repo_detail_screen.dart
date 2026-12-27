@@ -449,8 +449,8 @@ class _RepoDetailScreenState extends ConsumerState<RepoDetailScreen> {
                 ),
                 const SizedBox(height: 14),
 
-                // Title + Repo ID
-                Text(
+                // Title + Repo ID (long-press to select/copy).
+                SelectableText(
                   repo.displayTitle,
                   style: TextStyle(
                     fontSize: 19,
@@ -460,13 +460,13 @@ class _RepoDetailScreenState extends ConsumerState<RepoDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 5),
-                Text(
+                SelectableText(
                   repo.id,
                   style: TextStyle(fontSize: 12.5, fontFamily: 'monospace', color: palette.inkMuted),
                 ),
                 if (repo.desc.isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  Text(
+                  SelectableText(
                     repo.desc,
                     style: TextStyle(fontSize: 13.5, color: palette.inkSecondary, height: 1.5),
                   ),
@@ -609,13 +609,13 @@ class _RepoDetailScreenState extends ConsumerState<RepoDetailScreen> {
                         ),
                         const SizedBox(height: 8),
                         if (_aiQuickBrief != null)
-                          Text(
+                          SelectableText(
                             _aiQuickBrief!,
                             style: TextStyle(fontSize: 13, color: palette.inkSecondary, height: 1.55),
                           )
                         else if (repo.painPoint.isNotEmpty || repo.highlights.isNotEmpty) ...[
                           if (repo.painPoint.isNotEmpty)
-                            Text(
+                            SelectableText(
                               repo.painPoint,
                               style: TextStyle(fontSize: 13, color: palette.inkSecondary, height: 1.5),
                             ),

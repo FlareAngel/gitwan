@@ -5,7 +5,7 @@ import type {
   ReleaseRadarItem,
   RepoItem,
 } from '../types/gitwan';
-import { detectChineseReadmePath } from './readmePreprocessor';
+import { detectChineseReadmePath, resolveAssetUrl } from './readmePreprocessor';
 
 export interface ReadmeFetchBundle {
   originalMarkdown: string;
@@ -297,14 +297,13 @@ export async function fetchReadmeWithChineseProbe(params: {
   let chineseFilePath: string | undefined;
 
   for (const candidate of zhCandidates) {
-    const url = /^https?:\/\//i.test(candidate)
-      ? candidate
-      : `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/${candidate.replace(/^\.?\//, '')}`;
+    const url = resolveAssetUrl(candidate, { owner, repo, defaultBranch });
     try {
       const res = await fetch(url);
       if (res.ok) {
         const txt = await res.text();
-        if (txt.trim().length > 60 && !txt.trimStart().startsWith('<!DOCTYPE')) {
+        const head = txt.trimStart().slice(0, 32).toLowerCase();
+        if (txt.trim().length > 60 && !head.startsWith('<!doctype') && !head.startsWith('<html')) {
           chineseMarkdown = txt;
           chineseFilePath = candidate;
           break;

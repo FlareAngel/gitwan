@@ -100,7 +100,7 @@ function renderHighlightedMarkdown(
 
   const rawHtml = markedInstance.parse(markdown) as string;
   return DOMPurify.sanitize(rawHtml, {
-    ADD_ATTR: ['target', 'rel', 'data-copy-code', 'id'],
+    ADD_ATTR: ['target', 'rel', 'data-copy-code', 'id', 'align', 'loading'],
   });
 }
 

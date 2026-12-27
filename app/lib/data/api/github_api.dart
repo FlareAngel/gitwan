@@ -327,9 +327,12 @@ class GitHubApi {
     String? zhContent;
     String? zhPath;
     for (final path in zhCandidates) {
-      final url = path.startsWith('http')
-          ? path
-          : 'https://raw.githubusercontent.com/$owner/$repo/$defaultBranch/${path.replaceFirst(RegExp(r'^\.?/'), '')}';
+      final url = ReadmePreprocessor.resolveAssetUrl(
+        path,
+        owner: owner,
+        repo: repo,
+        defaultBranch: defaultBranch,
+      );
       try {
         final res = await _dio.get<String>(
           url,
@@ -339,9 +342,10 @@ class GitHubApi {
             receiveTimeout: const Duration(seconds: 5),
           ),
         );
-        if (res.statusCode == 200 &&
-            (res.data?.trim().length ?? 0) > 60 &&
-            !(res.data?.trimLeft().startsWith('<!DOCTYPE') ?? false)) {
+        final body = res.data?.trimLeft() ?? '';
+        final lowerHead = body.length > 32 ? body.substring(0, 32).toLowerCase() : body.toLowerCase();
+        final looksLikeHtml = lowerHead.startsWith('<!doctype') || lowerHead.startsWith('<html');
+        if (res.statusCode == 200 && body.length > 60 && !looksLikeHtml) {
           zhContent = res.data!;
           zhPath = path;
           break;

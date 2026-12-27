@@ -10,6 +10,7 @@ import 'package:gitwan/core/storage/secure_storage_service.dart';
 import 'package:gitwan/core/theme/app_theme.dart';
 import 'package:gitwan/data/db/app_database.dart';
 import 'package:gitwan/domain/models/repo_item.dart';
+import 'package:gitwan/features/reader/readme_reader_screen.dart';
 import 'package:gitwan/features/shared/widgets/app_logo_mark.dart';
 import 'package:gitwan/features/shared/widgets/repo_masonry_card.dart';
 import 'package:gitwan/main.dart';
@@ -191,5 +192,73 @@ void main() {
       ),
     );
     expect(find.byType(AppLogoMark), findsOneWidget);
+  });
+
+  testWidgets('ReadmeReaderScreen renders HTML-mixed GitHub Markdown cleanly in dark mode', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'onboarding_seen': true,
+      'reader_theme': 'dark',
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    const repo = RepoItem(
+      id: 'acme/horizon',
+      name: 'horizon',
+      owner: 'acme',
+      avatarUrl: '',
+      stars: 5000,
+      starsDelta24h: 120,
+      category: 'ai',
+      zhTitle: 'Horizon News Radar',
+      desc: 'AI news radar',
+      htmlUrl: 'https://github.com/acme/horizon',
+    );
+
+    await db.saveOfflineReadme(
+      repoId: repo.id,
+      rawMarkdown: '''
+<div align="center">
+  <h1>Horizon Reader</h1>
+  <p><strong>Enjoy the News itself.</strong></p>
+  <p><a href="https://example.com">Website</a>&nbsp;•&nbsp;<a href="#install">Install</a></p>
+</div>
+
+## Install
+
+Run `dart pub get` and check **bold text**.
+
+- Item Alpha
+- Item Beta
+''',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          secureStoreProvider.overrideWithValue(InMemorySecureStore()),
+          appDatabaseProvider.overrideWithValue(db),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.build(AppThemeKind.dark),
+          home: const ReadmeReaderScreen(repo: repo),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final renderedTexts = find.byType(EditableText).evaluate().map((e) {
+      final w = e.widget as EditableText;
+      return w.controller.text;
+    }).toList();
+
+    expect(renderedTexts.any((t) => t.contains('Horizon Reader')), isTrue);
+    expect(renderedTexts.any((t) => t.contains('Enjoy the News itself.')), isTrue);
+    expect(renderedTexts.any((t) => t.contains('Item Alpha')), isTrue);
+    // Ensure raw HTML tags and Markdown syntax do not leak into rendered text
+    expect(renderedTexts.any((t) => t.contains('<h1>') || t.contains('<strong>') || t.contains('<a ')), isFalse);
+    expect(renderedTexts.any((t) => t.contains('## Install') || t.contains('**bold text**')), isFalse);
   });
 }

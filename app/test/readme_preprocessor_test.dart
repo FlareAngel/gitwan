@@ -124,5 +124,94 @@ ${'v0.1.0 fixed bug\n' * 600}
       expect(slice, contains('Installation'));
       expect(slice, isNot(contains('v0.1.0 fixed bug')));
     });
+
+    test('converts HTML headings, inline tags, links, entities, details, and tables into clean GFM', () {
+      const md = '''
+<!-- hidden comment -->
+<div align="center">
+  <h1>🌅 Horizon</h1>
+  <p><strong>Enjoy the News itself.</strong></p>
+  <p>
+    <a href="https://example.com"><b>Live Demo</b></a>&nbsp;&middot;&nbsp;<a href="README_zh.md">简体中文</a>
+  </p>
+  <a href="https://github.com/acme/demo/actions">
+    <img src="https://img.shields.io/badge/build-passing-green.svg" alt="Build" />
+  </a>
+</div>
+
+<table>
+  <tr><th>Tool</th><th>Lang</th></tr>
+  <tr><td><code>gitwan</code></td><td><b>Dart</b></td></tr>
+</table>
+
+<details>
+  <summary>More <strong>Info</strong></summary>
+  <ul>
+    <li>Fast startup</li>
+    <li>Offline cache</li>
+  </ul>
+</details>
+
+> [!TIP]
+> Works offline too!
+''';
+      final result = ReadmePreprocessor.process(
+        rawMarkdown: md,
+        owner: 'acme',
+        repo: 'demo',
+        defaultBranch: 'main',
+        isDark: false,
+      );
+
+      expect(result.cleanedMarkdown, contains('# 🌅 Horizon'));
+      expect(result.cleanedMarkdown, contains('**Enjoy the News itself.**'));
+      expect(result.cleanedMarkdown, contains('[**Live Demo**](https://example.com)'));
+      expect(result.cleanedMarkdown, contains('[简体中文](README_zh.md)'));
+      expect(result.cleanedMarkdown, contains('| Tool | Lang |'));
+      expect(result.cleanedMarkdown, contains('| `gitwan` | **Dart** |'));
+      expect(result.cleanedMarkdown, contains('#### ▸ More **Info**'));
+      expect(result.cleanedMarkdown, contains('- Fast startup'));
+      expect(result.cleanedMarkdown, contains('> **💡 Tip**'));
+      expect(result.cleanedMarkdown, isNot(contains('<!--')));
+      expect(result.cleanedMarkdown, isNot(contains('<h1')));
+      expect(result.cleanedMarkdown, isNot(contains('<strong>')));
+      expect(result.cleanedMarkdown, isNot(contains('<a ')));
+      expect(result.cleanedMarkdown, isNot(contains('&nbsp;')));
+      expect(result.foldedBadges, contains('Build'));
+      expect(result.toc.any((h) => h.title.contains('Horizon')), isTrue);
+    });
+
+    test('preserves raw HTML inside fenced code blocks and inline code spans', () {
+      const md = '''
+Use `<div>` or `<a href="/">link</a>` inline.
+
+```html
+<div align="center">
+  <h1>Keep Raw HTML Inside Code Fence</h1>
+  <img src="https://img.shields.io/badge/a-b-blue.svg" alt="NotABadge" />
+</div>
+```
+
+~~~markdown
+## Heading Inside Tilde Fence
+~~~
+
+## Real Section
+Body text.
+''';
+      final result = ReadmePreprocessor.process(
+        rawMarkdown: md,
+        owner: 'acme',
+        repo: 'demo',
+        defaultBranch: 'main',
+        isDark: false,
+      );
+
+      expect(result.cleanedMarkdown, contains('`<div>`'));
+      expect(result.cleanedMarkdown, contains('`<a href="/">link</a>`'));
+      expect(result.cleanedMarkdown, contains('<h1>Keep Raw HTML Inside Code Fence</h1>'));
+      expect(result.foldedBadges, isEmpty);
+      expect(result.toc.map((h) => h.title), ['Real Section']);
+    });
   });
 }

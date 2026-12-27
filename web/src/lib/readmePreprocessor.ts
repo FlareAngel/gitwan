@@ -24,9 +24,21 @@ export interface ProcessedReadme {
 const BADGE_HOST_PATTERN =
   /(shields\.io|badgen\.net|codecov\.io|travis-ci|circleci|sonarcloud|codacy|snyk\.io|coveralls\.io|badge\.fury\.io|komarev\.com|visitor-badge|hits\.seeyoufarm|github\.com\/[^/]+\/[^/]+\/actions\/workflows\/.+\/badge|github\.com\/[^/]+\/[^/]+\/workflows\/.+\/badge)/i;
 
+const BLOCK_PLACEHOLDER_PREFIX = '\uE000GITWAN_CB_';
+const INLINE_PLACEHOLDER_PREFIX = '\uE000GITWAN_IC_';
+const PLACEHOLDER_SUFFIX = '\uE001';
+
 function extractAttr(tag: string, attr: string): string {
-  const m = tag.match(new RegExp(`${attr}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'));
+  const m = tag.match(new RegExp(`\\b${attr}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'));
   return (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').trim();
+}
+
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
 }
 
 function isBadgeUrl(url: string, alt: string): boolean {
@@ -59,9 +71,15 @@ export function detectChineseReadmePath(markdown: string): string | null {
     const href = (m[2] ?? '').trim();
     if (href.toLowerCase().endsWith('.md') && !href.startsWith('#')) return href;
   }
-  const htmlLink = /<a\b[^>]*href=["']([^"']+\.md)["'][^>]*>([^<]*(?:中文|简体|Chinese)[^<]*)<\/a>/i;
-  const hm = markdown.match(htmlLink);
-  return hm?.[1]?.trim() ?? null;
+  const htmlLink = /<a\b[^>]*href=["']([^"']+\.md)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  for (const hm of markdown.matchAll(htmlLink)) {
+    const href = (hm[1] ?? '').trim();
+    const label = (hm[2] ?? '').replace(/<[^>]+>/g, '');
+    if (href && !href.startsWith('#') && /(中文|简体|Chinese|zh[-_]?CN)/i.test(label)) {
+      return href;
+    }
+  }
+  return null;
 }
 
 export function resolveAssetUrl(
@@ -71,6 +89,13 @@ export function resolveAssetUrl(
   let url = rawUrl.trim();
   if (!url || url.startsWith('data:') || url.startsWith('#') || url.startsWith('mailto:')) {
     return url;
+  }
+  const titleIdx = url.search(/\s+["'(]/);
+  if (titleIdx > 0) {
+    url = url.slice(0, titleIdx).trim();
+  }
+  if (url.startsWith('<') && url.endsWith('>') && url.length > 2) {
+    url = url.slice(1, -1).trim();
   }
   if (url.startsWith('//')) {
     url = `https:${url}`;
@@ -87,7 +112,95 @@ export function resolveAssetUrl(
   return rewriteImageUrl(url, opts.imageProxyTemplate ?? '');
 }
 
-function resolvePictureTags(markdown: string, isDark: boolean): string {
+function updateFenceState(
+  line: string,
+  activeChar: string | null,
+  activeLen: number,
+): [string | null, number] {
+  const trimmed = line.trimStart();
+  if (activeChar === null) {
+    const open = trimmed.match(/^(`{3,}|~{3,})(.*)$/);
+    if (open) {
+      const fence = open[1];
+      const info = open[2] ?? '';
+      if (fence.startsWith('`') && info.includes('`')) {
+        return [null, 0];
+      }
+      return [fence[0], fence.length];
+    }
+    return [null, 0];
+  }
+  const escaped = activeChar.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (new RegExp(`^${escaped}{${activeLen},}\\s*$`).test(trimmed)) {
+    return [null, 0];
+  }
+  return [activeChar, activeLen];
+}
+
+function extractFencedCodeBlocks(input: string, storage: string[]): string {
+  const lines = input.split('\n');
+  const out: string[] = [];
+  let activeChar: string | null = null;
+  let activeLen = 0;
+  let blockLines: string[] | null = null;
+
+  for (const line of lines) {
+    if (activeChar === null) {
+      const [nextChar, nextLen] = updateFenceState(line, null, 0);
+      if (nextChar !== null) {
+        activeChar = nextChar;
+        activeLen = nextLen;
+        blockLines = [line];
+      } else {
+        out.push(line);
+      }
+    } else {
+      blockLines!.push(line);
+      const [nextChar] = updateFenceState(line, activeChar, activeLen);
+      if (nextChar === null) {
+        const id = storage.length;
+        storage.push(blockLines!.join('\n'));
+        out.push(`${BLOCK_PLACEHOLDER_PREFIX}${id}${PLACEHOLDER_SUFFIX}`);
+        activeChar = null;
+        activeLen = 0;
+        blockLines = null;
+      }
+    }
+  }
+
+  if (blockLines) {
+    blockLines.push(activeChar!.repeat(activeLen));
+    const id = storage.length;
+    storage.push(blockLines.join('\n'));
+    out.push(`${BLOCK_PLACEHOLDER_PREFIX}${id}${PLACEHOLDER_SUFFIX}`);
+  }
+
+  return out.join('\n');
+}
+
+function extractInlineCodeSpans(input: string, storage: string[]): string {
+  return input.replace(/(`+)([^\n`]+?)\1/g, (whole) => {
+    const id = storage.length;
+    storage.push(whole);
+    return `${INLINE_PLACEHOLDER_PREFIX}${id}${PLACEHOLDER_SUFFIX}`;
+  });
+}
+
+function restorePlaceholders(input: string, storage: string[], prefix: string): string {
+  if (storage.length === 0) return input;
+  const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const escapedSuffix = PLACEHOLDER_SUFFIX.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return input.replace(new RegExp(`${escapedPrefix}(\\d+)${escapedSuffix}`, 'g'), (whole, numStr: string) => {
+    const idx = Number(numStr);
+    return Number.isInteger(idx) && idx >= 0 && idx < storage.length ? storage[idx] : whole;
+  });
+}
+
+function resolvePictureTagsToHtml(
+  markdown: string,
+  opts: { owner: string; repo: string; defaultBranch: string; isDark: boolean; imageProxyTemplate?: string },
+  foldedBadges: string[],
+): string {
   return markdown.replace(/<picture\b[^>]*>([\s\S]*?)<\/picture>/gi, (_, inner: string) => {
     let chosenSrc = '';
     for (const match of inner.matchAll(/<source\b[^>]*>/gi)) {
@@ -95,67 +208,126 @@ function resolvePictureTags(markdown: string, isDark: boolean): string {
       const media = extractAttr(tag, 'media').toLowerCase();
       const srcset = extractAttr(tag, 'srcset');
       if (!srcset) continue;
-      if (isDark && media.includes('prefers-color-scheme: dark')) {
+      if (opts.isDark && media.includes('prefers-color-scheme: dark')) {
         chosenSrc = srcset.split(',')[0].trim().split(' ')[0];
         break;
       }
-      if (!isDark && media.includes('prefers-color-scheme: light')) {
+      if (!opts.isDark && media.includes('prefers-color-scheme: light')) {
         chosenSrc = srcset.split(',')[0].trim().split(' ')[0];
         break;
       }
     }
-    if (!chosenSrc) {
-      const imgMatch = inner.match(/<img\b[^>]*>/i);
-      if (imgMatch) chosenSrc = extractAttr(imgMatch[0], 'src');
+    const imgMatch = inner.match(/<img\b[^>]*>/i);
+    const imgTag = imgMatch?.[0] ?? '';
+    const alt = imgTag ? extractAttr(imgTag, 'alt') : '';
+    const width = imgTag ? extractAttr(imgTag, 'width') : '';
+    const height = imgTag ? extractAttr(imgTag, 'height') : '';
+    if (!chosenSrc && imgTag) {
+      chosenSrc = extractAttr(imgTag, 'src');
     }
-    return chosenSrc ? `\n![](${chosenSrc})\n` : '';
+    if (!chosenSrc) return '';
+    if (isBadgeUrl(chosenSrc, alt)) {
+      foldedBadges.push(alt || badgeFallbackLabel(chosenSrc));
+      return '';
+    }
+    const resolved = resolveAssetUrl(chosenSrc, opts);
+    const wAttr = width ? ` width="${escapeHtmlAttr(width)}"` : '';
+    const hAttr = height ? ` height="${escapeHtmlAttr(height)}"` : '';
+    return `<img src="${escapeHtmlAttr(resolved)}" alt="${escapeHtmlAttr(alt)}"${wAttr}${hAttr} loading="lazy" />`;
   });
 }
 
-function resolveDualModeHashImages(markdown: string, isDark: boolean): string {
-  let out = markdown.replace(/!\[([^\]]*)\]\(([^)\n]+)\)/g, (whole, alt: string, rawUrl: string) => {
-    const url = rawUrl.trim();
-    const lower = url.toLowerCase();
-    if (lower.includes('#gh-dark-mode-only')) {
-      return isDark ? `![${alt}](${url.replace(/#gh-dark-mode-only/gi, '')})` : '';
-    }
-    if (lower.includes('#gh-light-mode-only')) {
-      return !isDark ? `![${alt}](${url.replace(/#gh-light-mode-only/gi, '')})` : '';
-    }
-    return whole;
-  });
-
-  out = out.replace(/<img\b[^>]*>/gi, (tag) => {
-    const src = extractAttr(tag, 'src');
-    if (!src) return tag;
+function resolveHtmlImgTags(
+  markdown: string,
+  opts: { owner: string; repo: string; defaultBranch: string; isDark: boolean; imageProxyTemplate?: string },
+  foldedBadges: string[],
+): string {
+  return markdown.replace(/<img\b[^>]*>/gi, (tag) => {
+    const rawSrc = extractAttr(tag, 'src');
+    if (!rawSrc) return '';
     const alt = extractAttr(tag, 'alt');
+    let src = rawSrc;
     const lower = src.toLowerCase();
     if (lower.includes('#gh-dark-mode-only')) {
-      return isDark ? `![${alt}](${src.replace(/#gh-dark-mode-only/gi, '')})` : '';
+      if (!opts.isDark) return '';
+      src = src.replace(/#gh-dark-mode-only/gi, '');
+    } else if (lower.includes('#gh-light-mode-only')) {
+      if (opts.isDark) return '';
+      src = src.replace(/#gh-light-mode-only/gi, '');
     }
-    if (lower.includes('#gh-light-mode-only')) {
-      return !isDark ? `![${alt}](${src.replace(/#gh-light-mode-only/gi, '')})` : '';
+    if (isBadgeUrl(src, alt)) {
+      foldedBadges.push(alt || badgeFallbackLabel(src));
+      return '';
     }
-    return `![${alt}](${src})`;
+    const resolved = resolveAssetUrl(src, opts);
+    const width = extractAttr(tag, 'width');
+    const height = extractAttr(tag, 'height');
+    const wAttr = width ? ` width="${escapeHtmlAttr(width)}"` : '';
+    const hAttr = height ? ` height="${escapeHtmlAttr(height)}"` : '';
+    return `<img src="${escapeHtmlAttr(resolved)}" alt="${escapeHtmlAttr(alt)}"${wAttr}${hAttr} loading="lazy" />`;
+  });
+}
+
+function rewriteHtmlLinks(
+  markdown: string,
+  opts: { owner: string; repo: string; defaultBranch: string },
+): string {
+  // Remove empty links left behind after folding badge images inside <a>...</a>
+  let out = markdown.replace(/<a\b[^>]*>\s*<\/a>/gi, '');
+
+  // Rewrite relative href attributes inside HTML <a> tags to GitHub blob URLs
+  out = out.replace(/<a\b([^>]*)>/gi, (tag, attrs: string) => {
+    const href = extractAttr(tag, 'href');
+    if (
+      !href ||
+      href.startsWith('#') ||
+      /^(?:https?:\/\/|mailto:)/i.test(href)
+    ) {
+      return tag;
+    }
+    const cleanRel = href.replace(/^\.?\//, '');
+    const resolved = `https://github.com/${opts.owner}/${opts.repo}/blob/${opts.defaultBranch}/${cleanRel}`;
+    const updatedAttrs = attrs.replace(
+      /\bhref\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i,
+      `href="${escapeHtmlAttr(resolved)}" target="_blank" rel="noreferrer"`,
+    );
+    return `<a${updatedAttrs}>`;
   });
 
   return out;
 }
 
+function normalizeGitHubAlerts(markdown: string): string {
+  const labels: Record<string, string> = {
+    NOTE: 'ℹ️ Note',
+    TIP: '💡 Tip',
+    IMPORTANT: '📌 Important',
+    WARNING: '⚠️ Warning',
+    CAUTION: '🚨 Caution',
+  };
+  return markdown.replace(
+    /^(\s*>\s*)\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/gim,
+    (_, prefix: string, kind: string) => `${prefix}**${labels[kind.toUpperCase()] ?? kind.toUpperCase()}**  `,
+  );
+}
+
 export function slugifyHeading(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[^\w\u4e00-\u9fa5]+/g, '-')
-    .replace(/^-+|-+$/g, '') || 'section';
+  return (
+    text
+      .toLowerCase()
+      .replace(/[^\w\u4e00-\u9fa5]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'section'
+  );
 }
 
 export function splitReadmeSections(markdown: string): ReadmeSection[] {
-  const lines = markdown.split('\n');
+  const lines = markdown.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
   const sections: ReadmeSection[] = [];
   let currentHeading = '简介';
   let currentLevel = 0;
   let buffer: string[] = [];
-  let inFence = false;
+  let activeFenceChar: string | null = null;
+  let activeFenceLen = 0;
 
   const flush = () => {
     const content = buffer.join('\n').trim();
@@ -171,14 +343,16 @@ export function splitReadmeSections(markdown: string): ReadmeSection[] {
   };
 
   for (const line of lines) {
-    if (line.trimStart().startsWith('```')) inFence = !inFence;
-    const hm = !inFence ? line.match(/^(#{1,3})\s+(.+)$/) : null;
+    [activeFenceChar, activeFenceLen] = updateFenceState(line, activeFenceChar, activeFenceLen);
+    const hm = activeFenceChar === null ? line.match(/^\s{0,3}(#{1,3})\s+(.+?)\s*#*$/) : null;
     if (hm) {
       if (buffer.length > 0) flush();
       currentLevel = hm[1].length;
       currentHeading = hm[2]
         .replace(/<[^>]+>/g, '')
+        .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
         .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replace(/[*_`~]/g, '')
         .trim();
       buffer.push(line);
     } else {
@@ -198,34 +372,69 @@ export function processReadme(params: {
   imageProxyTemplate?: string;
 }): ProcessedReadme {
   const { rawMarkdown, owner, repo, defaultBranch, isDark, imageProxyTemplate } = params;
-  let text = resolvePictureTags(rawMarkdown, isDark);
-  text = resolveDualModeHashImages(text, isDark);
+  const opts = { owner, repo, defaultBranch, isDark, imageProxyTemplate };
+
+  let text = rawMarkdown.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+
+  // 1. Protect fenced code blocks & inline code spans so code examples stay untouched
+  const codeBlocks: string[] = [];
+  const inlineCodes: string[] = [];
+  text = extractFencedCodeBlocks(text, codeBlocks);
+  text = extractInlineCodeSpans(text, inlineCodes);
 
   const foldedBadges: string[] = [];
 
-  // Linked badge images
+  // 2. Resolve HTML <picture> and <img> tags in-place as clean HTML <img>
+  //    (Never emit Markdown ![...](...) inside HTML blocks like <div>/<table>/<a>!)
+  text = resolvePictureTagsToHtml(text, opts, foldedBadges);
+  text = resolveHtmlImgTags(text, opts, foldedBadges);
+  text = rewriteHtmlLinks(text, opts);
+
+  // 3. Resolve Markdown dual-mode images & fold badge images
   text = text.replace(/\[!\[([^\]]*)\]\(([^)\n]+)\)\]\(([^)\n]+)\)/g, (_, alt: string, imgUrl: string, href: string) => {
     const cleanAlt = alt.trim();
-    const cleanImg = imgUrl.trim();
+    let cleanImg = imgUrl.trim();
+    const lower = cleanImg.toLowerCase();
+    if (lower.includes('#gh-dark-mode-only')) {
+      if (!isDark) return '';
+      cleanImg = cleanImg.replace(/#gh-dark-mode-only/gi, '');
+    } else if (lower.includes('#gh-light-mode-only')) {
+      if (isDark) return '';
+      cleanImg = cleanImg.replace(/#gh-light-mode-only/gi, '');
+    }
     if (isBadgeUrl(cleanImg, cleanAlt)) {
       foldedBadges.push(cleanAlt || badgeFallbackLabel(cleanImg));
       return '';
     }
-    const resolved = resolveAssetUrl(cleanImg, { owner, repo, defaultBranch, imageProxyTemplate });
+    const resolved = resolveAssetUrl(cleanImg, opts);
     return `[![${cleanAlt}](${resolved})](${href})`;
   });
 
-  // Standalone images
   text = text.replace(/!\[([^\]]*)\]\(([^)\n]+)\)/g, (_, alt: string, imgUrl: string) => {
     const cleanAlt = alt.trim();
-    const cleanImg = imgUrl.trim();
+    let cleanImg = imgUrl.trim();
+    const lower = cleanImg.toLowerCase();
+    if (lower.includes('#gh-dark-mode-only')) {
+      if (!isDark) return '';
+      cleanImg = cleanImg.replace(/#gh-dark-mode-only/gi, '');
+    } else if (lower.includes('#gh-light-mode-only')) {
+      if (isDark) return '';
+      cleanImg = cleanImg.replace(/#gh-light-mode-only/gi, '');
+    }
     if (isBadgeUrl(cleanImg, cleanAlt)) {
       foldedBadges.push(cleanAlt || badgeFallbackLabel(cleanImg));
       return '';
     }
-    const resolved = resolveAssetUrl(cleanImg, { owner, repo, defaultBranch, imageProxyTemplate });
+    const resolved = resolveAssetUrl(cleanImg, opts);
     return `![${cleanAlt}](${resolved})`;
   });
+
+  // 4. Normalize GitHub Alerts (> [!NOTE], > [!TIP], ...)
+  text = normalizeGitHubAlerts(text);
+
+  // 5. Restore inline code & fenced code blocks
+  text = restorePlaceholders(text, inlineCodes, INLINE_PLACEHOLDER_PREFIX);
+  text = restorePlaceholders(text, codeBlocks, BLOCK_PLACEHOLDER_PREFIX);
 
   text = text.replace(/\n{3,}/g, '\n\n').trim();
 

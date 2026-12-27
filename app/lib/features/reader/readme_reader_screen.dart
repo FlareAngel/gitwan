@@ -52,6 +52,51 @@ class _ReadmeReaderScreenState extends ConsumerState<ReadmeReaderScreen> {
   final Map<int, String> _sectionTranslations = {};
   final Set<int> _translatingSections = {};
 
+  // Memoized preprocessing result to avoid re-parsing on unrelated UI rebuilds
+  String? _cachedProcessKey;
+  ProcessedReadme? _cachedProcessed;
+
+  ProcessedReadme _getOrProcessReadme({
+    required String rawMarkdown,
+    required bool isDark,
+    required String imageProxyTemplate,
+  }) {
+    final key = '${rawMarkdown.hashCode}:${rawMarkdown.length}:$isDark:$imageProxyTemplate';
+    if (_cachedProcessKey == key && _cachedProcessed != null) {
+      return _cachedProcessed!;
+    }
+    final result = ReadmePreprocessor.process(
+      rawMarkdown: rawMarkdown,
+      owner: widget.repo.owner,
+      repo: widget.repo.name,
+      defaultBranch: widget.repo.defaultBranch,
+      isDark: isDark,
+      imageProxyTemplate: imageProxyTemplate,
+    );
+    _cachedProcessKey = key;
+    _cachedProcessed = result;
+    return result;
+  }
+
+  void _scrollToAnchor(String rawAnchor, List<TocHeading> toc) {
+    final normalized = rawAnchor
+        .replaceFirst('#', '')
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^\w\u4e00-\u9fa5]+'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
+    if (normalized.isEmpty) return;
+    final target = toc.where((h) => h.anchor == normalized || h.anchor.contains(normalized)).firstOrNull;
+    if (target == null) return;
+    final key = _sectionKeys[target.sectionIndex];
+    if (key?.currentContext != null) {
+      Scrollable.ensureVisible(
+        key!.currentContext!,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -329,11 +374,8 @@ class _ReadmeReaderScreenState extends ConsumerState<ReadmeReaderScreen> {
 
     final processed = _isLoading || _error != null
         ? null
-        : ReadmePreprocessor.process(
+        : _getOrProcessReadme(
             rawMarkdown: activeRaw,
-            owner: widget.repo.owner,
-            repo: widget.repo.name,
-            defaultBranch: widget.repo.defaultBranch,
             isDark: isDarkReader,
             imageProxyTemplate: settings.imageProxyTemplate,
           );
@@ -460,29 +502,15 @@ class _ReadmeReaderScreenState extends ConsumerState<ReadmeReaderScreen> {
     final fontSize = settings.readerFontSize as double;
     final lineHeight = settings.readerLineHeight as double;
 
-    final styleSheet = MarkdownStyleSheet(
-      p: TextStyle(fontSize: fontSize, height: lineHeight, color: palette.inkPrimary),
-      h1: TextStyle(fontSize: fontSize + 7, fontWeight: FontWeight.w800, color: palette.inkPrimary, height: 1.35),
-      h2: TextStyle(fontSize: fontSize + 4, fontWeight: FontWeight.w800, color: palette.inkPrimary, height: 1.35),
-      h3: TextStyle(fontSize: fontSize + 2, fontWeight: FontWeight.w700, color: palette.inkPrimary, height: 1.35),
-      a: TextStyle(color: palette.accent, decoration: TextDecoration.underline),
-      code: TextStyle(
-        fontFamily: 'monospace',
-        fontSize: fontSize - 1.5,
-        backgroundColor: palette.chipBg,
-        color: palette.accent,
-      ),
-      blockquoteDecoration: BoxDecoration(
-        color: palette.chipBg,
-        border: Border(left: BorderSide(color: palette.accent, width: 3)),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      tableBorder: TableBorder.all(color: palette.cardBorder),
-      tableHead: TextStyle(fontWeight: FontWeight.w700, color: palette.inkPrimary),
-      tableBody: TextStyle(fontSize: fontSize - 1, color: palette.inkSecondary),
-      horizontalRuleDecoration: BoxDecoration(
-        border: Border(top: BorderSide(color: palette.cardBorder)),
-      ),
+    final styleSheet = _buildReaderMarkdownStyleSheet(
+      palette,
+      fontSize: fontSize,
+      lineHeight: lineHeight,
+    );
+    final translationStyleSheet = _buildReaderMarkdownStyleSheet(
+      palette,
+      fontSize: fontSize - 0.5,
+      lineHeight: lineHeight,
     );
 
     return ListView(
@@ -633,24 +661,23 @@ class _ReadmeReaderScreenState extends ConsumerState<ReadmeReaderScreen> {
                 MarkdownBody(
                   data: section.markdown,
                   selectable: true,
+                  fitContent: false,
                   extensionSet: md.ExtensionSet.gitHubFlavored,
                   styleSheet: styleSheet,
                   builders: {
                     'pre': _CodeBlockBuilder(palette: palette),
                   },
-                  imageBuilder: (uri, title, alt) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: CachedNetworkImage(
-                        imageUrl: uri.toString(),
-                        fit: BoxFit.contain,
-                        errorWidget: (_, _, _) => const SizedBox.shrink(),
-                      ),
-                    ),
+                  imageBuilder: (uri, title, alt) => _buildMarkdownImage(
+                    uri: uri,
+                    alt: alt,
+                    palette: palette,
                   ),
                   onTapLink: (_, href, _) async {
                     if (href == null || href.isEmpty) return;
+                    if (href.startsWith('#')) {
+                      _scrollToAnchor(href, processed.toc);
+                      return;
+                    }
                     final resolved = href.startsWith('http')
                         ? href
                         : '${widget.repo.htmlUrl}/blob/${widget.repo.defaultBranch}/${href.replaceFirst(RegExp(r'^\.?/'), '')}';
@@ -681,14 +708,16 @@ class _ReadmeReaderScreenState extends ConsumerState<ReadmeReaderScreen> {
                             color: palette.accent,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        SelectableText(
-                          translation,
-                          style: TextStyle(
-                            fontSize: fontSize - 0.5,
-                            height: lineHeight,
-                            color: palette.inkPrimary,
-                          ),
+                        const SizedBox(height: 6),
+                        MarkdownBody(
+                          data: translation,
+                          selectable: true,
+                          fitContent: false,
+                          extensionSet: md.ExtensionSet.gitHubFlavored,
+                          styleSheet: translationStyleSheet,
+                          builders: {
+                            'pre': _CodeBlockBuilder(palette: palette),
+                          },
                         ),
                       ],
                     ),
@@ -701,6 +730,214 @@ class _ReadmeReaderScreenState extends ConsumerState<ReadmeReaderScreen> {
       ],
     );
   }
+  Widget _buildMarkdownImage({
+    required Uri uri,
+    required String? alt,
+    required GitWanPalette palette,
+  }) {
+    final url = uri.toString().trim();
+    if (url.isEmpty || (!uri.isScheme('http') && !uri.isScheme('https'))) {
+      return const SizedBox.shrink();
+    }
+    final isSvg = uri.path.toLowerCase().endsWith('.svg');
+    if (isSvg) {
+      final label = (alt ?? '').trim();
+      if (label.isEmpty) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => launchUrl(uri, mode: LaunchMode.externalApplication),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: BoxDecoration(
+              color: palette.chipBg,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: palette.cardBorder),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.image_outlined, size: 15, color: palette.accent),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    '$label（点击查看矢量图）',
+                    style: TextStyle(fontSize: 12, color: palette.accent),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: CachedNetworkImage(
+          imageUrl: url,
+          fit: BoxFit.contain,
+          placeholder: (_, _) => Container(
+            height: 120,
+            width: double.infinity,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: palette.chipBg,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2, color: palette.inkMuted),
+            ),
+          ),
+          errorWidget: (_, _, _) => const SizedBox.shrink(),
+        ),
+      ),
+    );
+  }
+}
+
+/// Complete theme-aware [MarkdownStyleSheet] that explicitly styles every element from [GitWanPalette]
+/// so `flutter_markdown_plus` never falls back to default light-mode colors under `package:material_ui`.
+MarkdownStyleSheet _buildReaderMarkdownStyleSheet(
+  GitWanPalette palette, {
+  required double fontSize,
+  required double lineHeight,
+}) {
+  final baseText = TextStyle(
+    fontSize: fontSize,
+    height: lineHeight,
+    color: palette.inkPrimary,
+    decoration: TextDecoration.none,
+  );
+  return MarkdownStyleSheet(
+    p: baseText,
+    pPadding: const EdgeInsets.only(bottom: 4),
+    h1: TextStyle(
+      fontSize: fontSize + 7,
+      fontWeight: FontWeight.w800,
+      color: palette.inkPrimary,
+      height: 1.32,
+      decoration: TextDecoration.none,
+    ),
+    h1Padding: const EdgeInsets.only(top: 10, bottom: 4),
+    h2: TextStyle(
+      fontSize: fontSize + 4.5,
+      fontWeight: FontWeight.w800,
+      color: palette.inkPrimary,
+      height: 1.35,
+      decoration: TextDecoration.none,
+    ),
+    h2Padding: const EdgeInsets.only(top: 12, bottom: 4),
+    h3: TextStyle(
+      fontSize: fontSize + 2.2,
+      fontWeight: FontWeight.w700,
+      color: palette.inkPrimary,
+      height: 1.38,
+      decoration: TextDecoration.none,
+    ),
+    h3Padding: const EdgeInsets.only(top: 10, bottom: 2),
+    h4: TextStyle(
+      fontSize: fontSize + 1,
+      fontWeight: FontWeight.w700,
+      color: palette.inkPrimary,
+      height: 1.4,
+      decoration: TextDecoration.none,
+    ),
+    h4Padding: const EdgeInsets.only(top: 8, bottom: 2),
+    h5: TextStyle(
+      fontSize: fontSize,
+      fontWeight: FontWeight.w700,
+      color: palette.inkSecondary,
+      height: 1.4,
+      decoration: TextDecoration.none,
+    ),
+    h5Padding: const EdgeInsets.only(top: 6, bottom: 2),
+    h6: TextStyle(
+      fontSize: fontSize - 0.5,
+      fontWeight: FontWeight.w700,
+      color: palette.inkMuted,
+      height: 1.4,
+      decoration: TextDecoration.none,
+    ),
+    h6Padding: const EdgeInsets.only(top: 6, bottom: 2),
+    a: TextStyle(
+      color: palette.accent,
+      decoration: TextDecoration.underline,
+      decorationColor: palette.accent,
+    ),
+    em: TextStyle(
+      fontStyle: FontStyle.italic,
+      color: palette.inkPrimary,
+    ),
+    strong: TextStyle(
+      fontWeight: FontWeight.w700,
+      color: palette.inkPrimary,
+    ),
+    del: TextStyle(
+      decoration: TextDecoration.lineThrough,
+      color: palette.inkMuted,
+    ),
+    code: TextStyle(
+      fontFamily: 'monospace',
+      fontSize: fontSize - 1.5,
+      backgroundColor: palette.chipBg,
+      color: palette.accent,
+      decoration: TextDecoration.none,
+    ),
+    blockquote: TextStyle(
+      fontSize: fontSize - 0.5,
+      height: lineHeight,
+      color: palette.inkSecondary,
+      decoration: TextDecoration.none,
+    ),
+    blockquotePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    blockquoteDecoration: BoxDecoration(
+      color: palette.chipBg,
+      border: Border(left: BorderSide(color: palette.accent, width: 3)),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    listBullet: TextStyle(
+      fontSize: fontSize,
+      height: lineHeight,
+      color: palette.inkSecondary,
+      fontWeight: FontWeight.w700,
+    ),
+    listIndent: 22,
+    listBulletPadding: const EdgeInsets.only(right: 6),
+    checkbox: TextStyle(fontSize: fontSize, color: palette.accent),
+    img: baseText,
+    blockSpacing: 10,
+    codeblockPadding: EdgeInsets.zero,
+    codeblockDecoration: const BoxDecoration(),
+    tableBorder: TableBorder.all(color: palette.cardBorder, borderRadius: BorderRadius.circular(6)),
+    tableHead: TextStyle(
+      fontSize: fontSize - 1,
+      fontWeight: FontWeight.w700,
+      color: palette.inkPrimary,
+      decoration: TextDecoration.none,
+    ),
+    tableBody: TextStyle(
+      fontSize: fontSize - 1,
+      height: 1.45,
+      color: palette.inkSecondary,
+      decoration: TextDecoration.none,
+    ),
+    tableHeadAlign: TextAlign.left,
+    tableColumnWidth: const IntrinsicColumnWidth(),
+    tablePadding: const EdgeInsets.symmetric(vertical: 6),
+    tableCellsPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+    tableHeadCellsPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+    tableHeadCellsDecoration: BoxDecoration(color: palette.chipBg),
+    tableCellsDecoration: BoxDecoration(color: palette.card),
+    horizontalRuleDecoration: BoxDecoration(
+      border: Border(top: BorderSide(color: palette.cardBorder, width: 1)),
+    ),
+  );
 }
 
 /// Syntax-highlighted fenced code block with horizontal scrolling & 1-tap copy button.
@@ -709,7 +946,15 @@ class _CodeBlockBuilder extends MarkdownElementBuilder {
   _CodeBlockBuilder({required this.palette});
 
   @override
-  Widget? visitElementAfter(md.Element element, TextStyle? preferredStyle) {
+  bool isBlockElement() => true;
+
+  @override
+  Widget? visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
     final codeEl = element.children?.whereType<md.Element>().firstOrNull;
     final rawCode = element.textContent.trimRight();
     final className = codeEl?.attributes['class'] ?? '';
@@ -962,14 +1207,29 @@ ${widget.contextSlice}''';
                               color: isUser ? palette.accent : palette.chipBg,
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: SelectableText(
-                              msg['content']!.isEmpty ? '思考中…' : msg['content']!,
-                              style: TextStyle(
-                                fontSize: 13,
-                                height: 1.5,
-                                color: isUser ? Colors.white : palette.inkPrimary,
-                              ),
-                            ),
+                            child: isUser || msg['content']!.isEmpty
+                                ? SelectableText(
+                                    msg['content']!.isEmpty ? '思考中…' : msg['content']!,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      height: 1.5,
+                                      color: isUser ? Colors.white : palette.inkPrimary,
+                                    ),
+                                  )
+                                : MarkdownBody(
+                                    data: msg['content']!,
+                                    selectable: true,
+                                    fitContent: false,
+                                    extensionSet: md.ExtensionSet.gitHubFlavored,
+                                    styleSheet: _buildReaderMarkdownStyleSheet(
+                                      palette,
+                                      fontSize: 13,
+                                      lineHeight: 1.5,
+                                    ),
+                                    builders: {
+                                      'pre': _CodeBlockBuilder(palette: palette),
+                                    },
+                                  ),
                           ),
                         );
                       },

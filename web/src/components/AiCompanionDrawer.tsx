@@ -1,10 +1,19 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import DOMPurify from 'dompurify';
+import { Marked } from 'marked';
 import { Languages, Send, Sparkles, Square, X } from 'lucide-react';
 import type { RepoItem } from '../types/gitwan';
 import type { ReadmeSection } from '../lib/readmePreprocessor';
 import { buildAiContextSlice } from '../lib/readmePreprocessor';
 import { aiComplete, aiStreamChat } from '../lib/aiClient';
 import { useApp } from '../context/AppContext';
+
+const aiMarked = new Marked({ gfm: true, breaks: true });
+
+function renderAiMarkdown(md: string): string {
+  const html = aiMarked.parse(md) as string;
+  return DOMPurify.sanitize(html, { ADD_ATTR: ['target', 'rel'] });
+}
 
 interface ChatMsg {
   role: 'user' | 'assistant';
@@ -37,6 +46,10 @@ export function AiCompanionDrawer({
   const [translatedText, setTranslatedText] = useState('');
   const [translating, setTranslating] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const translatedHtml = useMemo(
+    () => (translatedText ? renderAiMarkdown(translatedText) : ''),
+    [translatedText],
+  );
 
   const sendQuestion = async (question: string) => {
     const clean = question.trim();
@@ -185,8 +198,8 @@ export function AiCompanionDrawer({
               messages.map((m, idx) => (
                 <div
                   key={idx}
-                  className={`rounded-xl p-3 text-xs leading-relaxed whitespace-pre-wrap ${
-                    m.role === 'user' ? 'ml-6' : 'mr-2 border'
+                  className={`rounded-xl p-3 text-xs leading-relaxed ${
+                    m.role === 'user' ? 'ml-6 whitespace-pre-wrap' : 'mr-2 border'
                   }`}
                   style={{
                     backgroundColor: m.role === 'user' ? 'var(--gw-accent)' : 'var(--gw-canvas)',
@@ -194,7 +207,14 @@ export function AiCompanionDrawer({
                     borderColor: 'var(--gw-border)',
                   }}
                 >
-                  {m.content || '思考中…'}
+                  {m.role === 'user' || !m.content ? (
+                    m.content || '思考中…'
+                  ) : (
+                    <div
+                      className="gw-markdown gw-markdown-compact"
+                      dangerouslySetInnerHTML={{ __html: renderAiMarkdown(m.content) }}
+                    />
+                  )}
                 </div>
               ))
             )}
@@ -274,15 +294,14 @@ export function AiCompanionDrawer({
           </button>
           {translatedText && (
             <div
-              className="flex-1 overflow-y-auto whitespace-pre-wrap rounded-xl border p-3 text-xs leading-relaxed"
+              className="gw-markdown gw-markdown-compact flex-1 overflow-y-auto rounded-xl border p-3 text-xs leading-relaxed"
               style={{
                 borderColor: 'var(--gw-border)',
                 backgroundColor: 'var(--gw-canvas)',
                 color: 'var(--gw-ink-primary)',
               }}
-            >
-              {translatedText}
-            </div>
+              dangerouslySetInnerHTML={{ __html: translatedHtml }}
+            />
           )}
         </div>
       )}

@@ -219,6 +219,49 @@ body {
   border-top: 1px solid var(--gw-border);
   margin: 1.6em 0;
 }
+.gw-markdown strong,
+.gw-markdown b {
+  font-weight: 700;
+}
+.gw-markdown details {
+  margin: 0.9em 0;
+  padding: 0.65em 0.9em;
+  border: 1px solid var(--gw-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--gw-chip-bg) 45%, transparent);
+}
+.gw-markdown summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.gw-markdown [align="center"] {
+  text-align: center;
+}
+.gw-markdown [align="center"] img {
+  display: inline-block;
+}
+.gw-markdown-compact {
+  line-height: 1.6;
+}
+.gw-markdown-compact h1,
+.gw-markdown-compact h2,
+.gw-markdown-compact h3,
+.gw-markdown-compact h4 {
+  margin-top: 0.85em;
+  margin-bottom: 0.4em;
+  font-size: 1.08em;
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.gw-markdown-compact p,
+.gw-markdown-compact ul,
+.gw-markdown-compact ol {
+  margin: 0.45em 0;
+}
+.gw-markdown-compact pre {
+  margin: 0.6em 0;
+  padding: 0.65rem 0.75rem;
+}
 
 /* Highlight.js minimal adaptive palette */
 .hljs-keyword,

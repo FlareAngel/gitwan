@@ -14,6 +14,8 @@ if (hasReleaseKeystore) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+val personalBuild = providers.gradleProperty("gitwanPersonal").orNull == "true"
+
 android {
     namespace = "com.gitwan.gitwan"
     compileSdk = flutter.compileSdkVersion
@@ -25,7 +27,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.gitwan.gitwan"
+        applicationId = if (personalBuild) "com.gitwan.gitwan.personal" else "com.gitwan.gitwan"
+        manifestPlaceholders["gitwanLabel"] = if (personalBuild) "GitWan Personal" else "GitWan"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

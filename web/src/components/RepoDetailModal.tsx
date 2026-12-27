@@ -28,9 +28,12 @@ import {
   rewriteImageUrl,
 } from '../lib/constants';
 import { aiComplete } from '../lib/aiClient';
+import {createEntry,findCached,listArchive,providerIdentity,saveArchive} from '../lib/aiArchive';
 import { fetchOwnerRepos } from '../lib/githubApi';
 import { useApp } from '../context/AppContext';
 import { GeekPoster } from './GeekPoster';
+
+const briefContext = (repo: RepoItem) => `Repo: ${repo.id}\nLanguage: ${repo.language ?? '未知'}\nTopics: ${repo.topics.join(', ')}\nDescription: ${repo.desc}`;
 
 export function RepoDetailModal() {
   const {
@@ -93,6 +96,18 @@ export function RepoDetailModal() {
     return () => window.removeEventListener('keydown', onKey);
   }, [repo, lightboxOpen, closeRepoDetail]);
 
+  useEffect(() => {
+    if (!repo) return;
+    let live=true;
+    const provider=providerIdentity(settings.aiBaseUrl), model=settings.aiModel.trim();
+    setAiBrief(null);
+    listArchive(repo.id).then(rows=>{
+      const cached=findCached(rows,'brief',briefContext(repo),provider,model,'项目 AI 速览');
+      if(live && cached)setAiBrief(cached.messages[1].content);
+    }).catch(()=>{});
+    return ()=>{live=false;};
+  },[repo?.id,settings.aiBaseUrl,settings.aiModel]);
+
   if (!repo) return null;
 
   const isStarred = starredIds.has(repo.id);
@@ -114,20 +129,24 @@ export function RepoDetailModal() {
   };
 
   const handleAiBrief = async () => {
+    if (loadingBrief) return;
     setLoadingBrief(true);
     try {
       const cfg = getAiRuntimeConfig();
-      const res = await aiComplete(cfg, {
-        systemPrompt:
-          '你是开源项目速览专家。用 3 条简洁中文要点介绍这个项目的核心用途、适用场景与上手门槛，总字数不超过 160 字。',
-        userPrompt: `Repo: ${repo.id}\nLanguage: ${repo.language ?? '未知'}\nTopics: ${repo.topics.join(', ')}\nDescription: ${repo.desc}`,
-      });
-      setAiBrief(res.content);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'AI 快速解读失败', 'error');
-    } finally {
-      setLoadingBrief(false);
-    }
+      const provider=providerIdentity(cfg.baseUrl), model=cfg.model.trim();
+      const context=briefContext(repo);
+      const cached=findCached(await listArchive(repo.id),'brief',context,provider,model,'项目 AI 速览');
+      if(cached){setAiBrief(cached.messages[1].content);showToast('已恢复历史速览，未调用模型','success');return;}
+      let entry=createEntry(repo.id,'brief',context,provider,model,'项目 AI 速览');
+      await saveArchive(entry);
+      try {
+        const res=await aiComplete(cfg,{systemPrompt:'你是开源项目速览专家。用 3 条简洁中文要点介绍核心用途、适用场景与上手门槛，总字数不超过 140 字。',userPrompt:context});
+        entry={...entry,updatedAt:Date.now(),status:res.content.trim()?'complete':'failed',tokens:res.tokens,messages:[entry.messages[0],{role:'assistant',content:res.content}]};
+        await saveArchive(entry);setAiBrief(res.content);
+      }catch(e){await saveArchive({...entry,status:'failed',updatedAt:Date.now()});throw e;}
+    } catch {
+      showToast('AI 速览生成或本地保存失败，请检查配置','error');
+    } finally {setLoadingBrief(false);}
   };
 
   const handleLoadOwnerRepos = async () => {

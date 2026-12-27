@@ -1,0 +1,62 @@
+name: Validate GitWan V1.1 dual clients
+on:
+  pull_request:
+    branches: [main]
+    paths: ['web/**', 'app/**', '.github/workflows/validate-dual-client.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install, test and build Web
+        working-directory: web
+        run: |
+          npm ci
+          node --test scripts/test-ai-archive.mjs
+          npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gitwan-v1.1-web-preview
+          path: web/dist/
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Flutter analysis and tests
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+      - name: Build side-by-side Android preview (debug signing)
+        working-directory: app
+        env:
+          ORG_GRADLE_PROJECT_gitwanPersonal: 'true'
+        run: |
+          flutter build apk --debug \
+            --dart-define=GITWAN_REPO_OWNER=${{ github.repository_owner }} \
+            --dart-define=GITWAN_REPO_NAME=${{ github.event.repository.name }}
+          mkdir -p ../preview-apk
+          cp build/app/outputs/flutter-apk/app-debug.apk ../preview-apk/GitWan-Personal-v1.1.0-preview.apk
+          (cd ../preview-apk && sha256sum *.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gitwan-v1.1-android-preview
+          path: preview-apk/
+          if-no-files-found: error

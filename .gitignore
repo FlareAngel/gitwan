@@ -23,6 +23,11 @@ pipeline/out/
 pipeline/.cache/
 pipeline/coverage/
 
+# Web App (React / Vite)
+web/node_modules/
+web/dist/
+web/.vite/
+
 # Flutter App
 app/.dart_tool/
 app/.packages

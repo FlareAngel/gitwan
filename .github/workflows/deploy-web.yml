@@ -1,0 +1,71 @@
+name: Deploy GitWan Web to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'web/**'
+      - '.github/workflows/deploy-web.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gitwan-data-branch
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy-web:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main repository
+        uses: actions/checkout@v4
+
+      - name: Checkout existing data branch (preserve live JSON feeds)
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          ref: data
+          path: existing-data
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci || npm install
+
+      - name: Typecheck & build web app
+        working-directory: web
+        run: npm run build
+
+      - name: Assemble unified GitHub Pages bundle (Web App + Static JSON Data)
+        run: |
+          mkdir -p dist-site
+          # Preserve existing static data endpoints used by Flutter App & Web App
+          for item in manifest.json history_index.json daily channels feed; do
+            if [ -e "existing-data/$item" ]; then
+              cp -r "existing-data/$item" "dist-site/$item"
+            fi
+          done
+          # Overlay built Web App (index.html, favicon.svg, assets/)
+          cp -r web/dist/. dist-site/
+          touch dist-site/.nojekyll
+          ls -la dist-site
+
+      - name: Publish Web App + Data to orphan data branch (GitHub Pages)
+        run: |
+          cd dist-site
+          git init -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore(web): deploy GitWan Web Edition to GitHub Pages ($(date -u +%Y-%m-%d))"
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          git push --force origin data

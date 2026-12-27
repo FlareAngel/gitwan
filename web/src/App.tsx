@@ -1,0 +1,222 @@
+import {
+  BookOpenText,
+  Compass,
+  Download,
+  Github,
+  Moon,
+  Newspaper,
+  Radar,
+  Sun,
+  User,
+} from 'lucide-react';
+import type { ActiveTab, ThemeKind } from './types/gitwan';
+import { REPO_GITHUB_URL, REPO_RELEASES_URL } from './lib/constants';
+import { AppProvider, useApp } from './context/AppContext';
+import { AppLogo } from './components/AppLogo';
+import { RepoDetailModal } from './components/RepoDetailModal';
+import { ReadmeReaderModal } from './components/ReadmeReaderModal';
+import { DiscoverPage } from './pages/DiscoverPage';
+import { DailyPage } from './pages/DailyPage';
+import { SubscribePage } from './pages/SubscribePage';
+import { ProfilePage } from './pages/ProfilePage';
+
+const NAV_ITEMS: Array<{ id: ActiveTab; label: string; icon: typeof Compass }> = [
+  { id: 'discover', label: '发现', icon: Compass },
+  { id: 'daily', label: '早报', icon: Newspaper },
+  { id: 'subscribe', label: '订阅', icon: Radar },
+  { id: 'profile', label: '我的', icon: User },
+];
+
+const THEME_CYCLE: ThemeKind[] = ['dark', 'light', 'sepia'];
+
+function AppShell() {
+  const { activeTab, setActiveTab, settings, setTheme, githubUser, toasts } = useApp();
+
+  const cycleTheme = () => {
+    const idx = THEME_CYCLE.indexOf(settings.theme);
+    setTheme(THEME_CYCLE[(idx + 1) % THEME_CYCLE.length]);
+  };
+
+  const ThemeIcon = settings.theme === 'dark' ? Moon : settings.theme === 'sepia' ? BookOpenText : Sun;
+  const themeLabel = settings.theme === 'dark' ? '深色' : settings.theme === 'sepia' ? '羊皮纸' : '浅色';
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      {/* Sticky Top Header */}
+      <header
+        className="sticky top-0 z-40 border-b backdrop-blur-md"
+        style={{
+          backgroundColor: 'color-mix(in srgb, var(--gw-card) 86%, transparent)',
+          borderColor: 'var(--gw-border)',
+        }}
+      >
+        <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-3 px-3 sm:px-5">
+          {/* Brand */}
+          <button
+            type="button"
+            onClick={() => setActiveTab('discover')}
+            className="flex items-center gap-2.5 text-left"
+          >
+            <AppLogo size={32} />
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[15px] font-extrabold tracking-tight">GitWan</span>
+                <span
+                  className="rounded-md px-1.5 py-0.5 text-[10px] font-bold"
+                  style={{ backgroundColor: 'var(--gw-accent-soft)', color: 'var(--gw-accent)' }}
+                >
+                  WEB
+                </span>
+              </div>
+              <div className="hidden text-[10.5px] sm:block" style={{ color: 'var(--gw-ink-muted)' }}>
+                极玩开源 · 每日早报与沉浸阅读
+              </div>
+            </div>
+          </button>
+
+          {/* Desktop Navigation */}
+          <nav className="hidden items-center gap-1 md:flex">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors"
+                  style={{
+                    backgroundColor: active ? 'var(--gw-accent-soft)' : 'transparent',
+                    color: active ? 'var(--gw-accent)' : 'var(--gw-ink-secondary)',
+                  }}
+                >
+                  <Icon className="h-4 w-4" />
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Right Quick Actions */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={cycleTheme}
+              className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors hover:opacity-85"
+              style={{ borderColor: 'var(--gw-border)', color: 'var(--gw-ink-secondary)' }}
+              title="切换主题（深色 / 浅色 / 护眼羊皮纸）"
+            >
+              <ThemeIcon className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{themeLabel}</span>
+            </button>
+
+            <a
+              href={REPO_RELEASES_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="hidden items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors hover:opacity-85 lg:inline-flex"
+              style={{ borderColor: 'var(--gw-border)', color: 'var(--gw-ink-secondary)' }}
+              title="下载 Android 客户端"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Android App
+            </a>
+
+            <a
+              href={REPO_GITHUB_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center rounded-xl border p-1.5 transition-colors hover:opacity-85"
+              style={{ borderColor: 'var(--gw-border)', color: 'var(--gw-ink-secondary)' }}
+              title="GitHub 仓库"
+            >
+              <Github className="h-4 w-4" />
+            </a>
+
+            {githubUser && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('profile')}
+                className="ml-0.5 hidden overflow-hidden rounded-full border sm:block"
+                style={{ borderColor: 'var(--gw-accent)' }}
+                title={`已登录 @${githubUser.login}`}
+              >
+                <img src={githubUser.avatarUrl} alt={githubUser.login} className="h-7 w-7 object-cover" />
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <div className="flex-1">
+        {activeTab === 'discover' && <DiscoverPage />}
+        {activeTab === 'daily' && <DailyPage />}
+        {activeTab === 'subscribe' && <SubscribePage />}
+        {activeTab === 'profile' && <ProfilePage />}
+      </div>
+
+      {/* Mobile Bottom Navigation */}
+      <nav
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t backdrop-blur-md md:hidden"
+        style={{
+          backgroundColor: 'color-mix(in srgb, var(--gw-card) 92%, transparent)',
+          borderColor: 'var(--gw-border)',
+        }}
+      >
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveTab(item.id)}
+              className="flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-bold"
+              style={{ color: active ? 'var(--gw-accent)' : 'var(--gw-ink-muted)' }}
+            >
+              <Icon className="h-5 w-5" />
+              {item.label}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Modals */}
+      <RepoDetailModal />
+      <ReadmeReaderModal />
+
+      {/* Toast Stack */}
+      {toasts.length > 0 && (
+        <div className="pointer-events-none fixed right-4 bottom-20 z-[70] flex flex-col gap-2 sm:bottom-5">
+          {toasts.map((t) => (
+            <div
+              key={t.id}
+              className="max-w-sm rounded-xl border px-3.5 py-2.5 text-xs font-semibold shadow-lg backdrop-blur-md"
+              style={{
+                backgroundColor: 'var(--gw-card)',
+                borderColor:
+                  t.tone === 'error'
+                    ? 'var(--gw-danger)'
+                    : t.tone === 'success'
+                      ? 'var(--gw-success)'
+                      : 'var(--gw-accent)',
+                color: 'var(--gw-ink-primary)',
+              }}
+            >
+              {t.message}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AppProvider>
+      <AppShell />
+    </AppProvider>
+  );
+}

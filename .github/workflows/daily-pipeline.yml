@@ -16,7 +16,7 @@ permissions:
   models: read
 
 concurrency:
-  group: gitwan-daily-pipeline
+  group: gitwan-data-branch
   cancel-in-progress: false
 
 jobs:
@@ -64,6 +64,15 @@ jobs:
             EXISTING_FLAG="--existing-dir ../existing-data"
           fi
           npm run run-pipeline -- --out-dir ../dist-data $EXISTING_FLAG
+
+      - name: Build GitWan Web Edition overlay
+        if: hashFiles('web/package.json') != ''
+        working-directory: web
+        run: |
+          npm ci || npm install
+          npm run build
+          cp -r dist/. ../dist-data/
+          touch ../dist-data/.nojekyll
 
       - name: Publish static JSON to orphan data branch
         run: |

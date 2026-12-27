@@ -1,0 +1,844 @@
+import { useMemo, useState } from 'react';
+import {
+  Activity,
+  Bookmark,
+  BookOpen,
+  BookOpenText,
+  Brain,
+  CheckCircle2,
+  Cpu,
+  Database,
+  Download,
+  ExternalLink,
+  Folder,
+  Github,
+  KeyRound,
+  LogOut,
+  Moon,
+  Plus,
+  ShieldCheck,
+  Star,
+  StickyNote,
+  Sun,
+  Trash2,
+} from 'lucide-react';
+import type { RepoItem, ThemeKind } from '../types/gitwan';
+import {
+  AI_PROVIDER_PRESETS,
+  REPO_GITHUB_URL,
+  REPO_RELEASES_URL,
+  formatCompactNumber,
+} from '../lib/constants';
+import { aiComplete } from '../lib/aiClient';
+import { decayedWeight } from '../lib/interestEngine';
+import { clearStaticFeedCache, probeDataSources, type SourceProbeResult } from '../lib/staticFeedApi';
+import { useApp } from '../context/AppContext';
+
+export function ProfilePage() {
+  const {
+    settings,
+    updateSettings,
+    setTheme,
+    githubToken,
+    githubUser,
+    githubScopes,
+    rateLimit,
+    loginWithPat,
+    logoutGitHub,
+    aiApiKey,
+    saveAiApiKey,
+    getAiRuntimeConfig,
+    repoCache,
+    starredIds,
+    readLaterIds,
+    collections,
+    createCollection,
+    deleteCollection,
+    notes,
+    interestEvidences,
+    toggleInterestBlock,
+    clearInterestProfile,
+    offlineReadmes,
+    openRepoDetail,
+    openReadmeReader,
+    showToast,
+  } = useApp();
+
+  const [libTab, setLibTab] = useState<'starred' | 'readLater' | 'collections' | 'notes' | 'offline'>('starred');
+  const [patInput, setPatInput] = useState('');
+  const [loggingIn, setLoggingIn] = useState(false);
+
+  const [dataUrlDraft, setDataUrlDraft] = useState(settings.customDataBaseUrl);
+  const [proxyDraft, setProxyDraft] = useState(settings.imageProxyTemplate);
+  const [probing, setProbing] = useState(false);
+  const [probeResults, setProbeResults] = useState<SourceProbeResult[] | null>(null);
+
+  const [aiKeyDraft, setAiKeyDraft] = useState(aiApiKey);
+  const [testingAi, setTestingAi] = useState(false);
+  const [newColName, setNewColName] = useState('');
+
+  const resolveRepo = (id: string): RepoItem => {
+    const cached = repoCache[id.toLowerCase()];
+    if (cached) return cached;
+    const [owner = 'github', name = id] = id.split('/');
+    return {
+      id,
+      owner,
+      name,
+      avatarUrl: '',
+      defaultBranch: 'main',
+      stars: 0,
+      starsDelta24h: 0,
+      language: null,
+      topics: [],
+      category: 'local',
+      zhTitle: id,
+      painPoint: '',
+      highlights: [],
+      desc: '',
+      images: [],
+      coverType: 'poster',
+      aspectHint: 1.1,
+      htmlUrl: `https://github.com/${id}`,
+    };
+  };
+
+  const starredRepos = useMemo(() => Array.from(starredIds).map(resolveRepo), [starredIds, repoCache]);
+  const readLaterRepos = useMemo(() => readLaterIds.map(resolveRepo), [readLaterIds, repoCache]);
+  const noteEntries = useMemo(
+    () =>
+      Object.entries(notes)
+        .sort((a, b) => b[1].updatedAt - a[1].updatedAt)
+        .map(([id, entry]) => ({ repo: resolveRepo(id), ...entry })),
+    [notes, repoCache],
+  );
+  const offlineEntries = useMemo(
+    () =>
+      Object.values(offlineReadmes)
+        .sort((a, b) => b.cachedAt - a.cachedAt)
+        .map((entry) => ({ repo: resolveRepo(entry.repoId), entry })),
+    [offlineReadmes, repoCache],
+  );
+
+  const handlePatLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!patInput.trim() || loggingIn) return;
+    setLoggingIn(true);
+    try {
+      await loginWithPat(patInput.trim());
+      setPatInput('');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'GitHub PAT 验证失败', 'error');
+    } finally {
+      setLoggingIn(false);
+    }
+  };
+
+  const handleProbeSources = async () => {
+    setProbing(true);
+    try {
+      const results = await probeDataSources(dataUrlDraft);
+      setProbeResults(results);
+    } finally {
+      setProbing(false);
+    }
+  };
+
+  const handleTestAi = async () => {
+    setTestingAi(true);
+    try {
+      saveAiApiKey(aiKeyDraft);
+      const cfg = { ...getAiRuntimeConfig(), apiKey: aiKeyDraft.trim() };
+      const res = await aiComplete(cfg, {
+        systemPrompt: '你是连接测试助手，只回复“GitWan AI 连接正常”。',
+        userPrompt: 'ping',
+      });
+      showToast(`连接成功：${res.content.slice(0, 40)}`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'AI 测试失败', 'error');
+    } finally {
+      setTestingAi(false);
+    }
+  };
+
+  const themes: Array<{ id: ThemeKind; label: string; desc: string; icon: typeof Sun }> = [
+    { id: 'light', label: '极客浅色', desc: '清爽高对比', icon: Sun },
+    { id: 'dark', label: 'GitHub 深色', desc: '夜间护眼推荐', icon: Moon },
+    { id: 'sepia', label: '护眼羊皮纸', desc: '长文沉浸精读', icon: BookOpenText },
+  ];
+
+  const tokenUsagePct =
+    settings.aiDailyTokenBudget > 0
+      ? Math.min(100, Math.round((settings.aiTokensUsedToday / settings.aiDailyTokenBudget) * 100))
+      : 0;
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-5 px-3 pt-4 pb-24 sm:px-5 sm:pb-12">
+      {/* 1. GitHub Identity & Quota Card */}
+      <section
+        className="rounded-2xl border p-5"
+        style={{ backgroundColor: 'var(--gw-card)', borderColor: 'var(--gw-border)' }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            {githubUser?.avatarUrl ? (
+              <img
+                src={githubUser.avatarUrl}
+                alt={githubUser.login}
+                className="h-14 w-14 rounded-2xl border object-cover"
+                style={{ borderColor: 'var(--gw-border)' }}
+              />
+            ) : (
+              <div
+                className="flex h-14 w-14 items-center justify-center rounded-2xl"
+                style={{ backgroundColor: 'var(--gw-accent-soft)', color: 'var(--gw-accent)' }}
+              >
+                <Github className="h-7 w-7" />
+              </div>
+            )}
+            <div>
+              <h2 className="text-lg font-extrabold">
+                {githubUser ? githubUser.name || `@${githubUser.login}` : '游客模式（免登录完整浏览）'}
+              </h2>
+              <p className="text-xs" style={{ color: 'var(--gw-ink-muted)' }}>
+                {githubUser
+                  ? `@${githubUser.login} · ${githubUser.publicRepos} 公开仓 · ${githubUser.followers} 粉丝`
+                  : '填入 GitHub Personal Access Token 即可同步真实 Star/关注，并开启 5,000 次/小时高配额与 GraphQL Release 雷达'}
+              </p>
+              {rateLimit && (
+                <div className="mt-1.5 inline-flex items-center gap-2 text-[11px] font-semibold" style={{ color: 'var(--gw-accent)' }}>
+                  <Activity className="h-3.5 w-3.5" />
+                  GitHub API 配额：{rateLimit.remaining} / {rateLimit.limit}
+                  {githubScopes.length > 0 && (
+                    <span style={{ color: 'var(--gw-ink-muted)' }}>· Scopes: {githubScopes.join(', ')}</span>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {githubUser ? (
+            <button
+              type="button"
+              onClick={logoutGitHub}
+              className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold"
+              style={{ borderColor: 'var(--gw-border)', color: 'var(--gw-danger)' }}
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              退出登录
+            </button>
+          ) : (
+            <form onSubmit={handlePatLogin} className="flex w-full gap-2 sm:w-auto sm:min-w-[320px]">
+              <input
+                type="password"
+                value={patInput}
+                onChange={(e) => setPatInput(e.target.value)}
+                placeholder="粘贴 GitHub PAT (ghp_... / github_pat_...)"
+                className="flex-1 rounded-xl border px-3 py-2 text-xs outline-none"
+                style={{
+                  borderColor: 'var(--gw-border)',
+                  backgroundColor: 'var(--gw-canvas)',
+                  color: 'var(--gw-ink-primary)',
+                }}
+              />
+              <button
+                type="submit"
+                disabled={loggingIn}
+                className="inline-flex items-center gap-1 rounded-xl px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
+                style={{ backgroundColor: 'var(--gw-accent)' }}
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                {loggingIn ? '验证中…' : '登录'}
+              </button>
+            </form>
+          )}
+        </div>
+        <div className="mt-3 flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--gw-ink-muted)' }}>
+          <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--gw-success)' }} />
+          零后端纯前端架构：你的 GitHub Token 与 AI Key 仅保存于当前浏览器本地存储，直接与官方 API 通信。
+        </div>
+      </section>
+
+      {/* 2. Local Library */}
+      <section
+        className="rounded-2xl border p-5"
+        style={{ backgroundColor: 'var(--gw-card)', borderColor: 'var(--gw-border)' }}
+      >
+        <div className="flex flex-wrap items-center gap-2 border-b pb-3" style={{ borderColor: 'var(--gw-border)' }}>
+          {[
+            { id: 'starred', label: `Star 标星 (${starredRepos.length})`, icon: Star },
+            { id: 'readLater', label: `稍后读 (${readLaterRepos.length})`, icon: Bookmark },
+            { id: 'collections', label: `本地收藏夹 (${collections.length})`, icon: Folder },
+            { id: 'notes', label: `私密笔记 (${noteEntries.length})`, icon: StickyNote },
+            { id: 'offline', label: `离线 README (${offlineEntries.length})`, icon: BookOpen },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = libTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setLibTab(tab.id as typeof libTab)}
+                className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors"
+                style={{
+                  backgroundColor: active ? 'var(--gw-accent-soft)' : 'transparent',
+                  color: active ? 'var(--gw-accent)' : 'var(--gw-ink-secondary)',
+                }}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-4">
+          {libTab === 'starred' && (
+            <RepoCompactList
+              items={starredRepos}
+              emptyText="还没有标星仓库，去「发现」逛逛吧。"
+              onOpen={openRepoDetail}
+              onRead={openReadmeReader}
+            />
+          )}
+
+          {libTab === 'readLater' && (
+            <RepoCompactList
+              items={readLaterRepos}
+              emptyText="稍后读列表为空，遇到硬核项目可以先加入稍后读。"
+              onOpen={openRepoDetail}
+              onRead={openReadmeReader}
+            />
+          )}
+
+          {libTab === 'collections' && (
+            <div className="space-y-3">
+              <form
+                className="flex gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!newColName.trim()) return;
+                  createCollection(newColName.trim());
+                  setNewColName('');
+                }}
+              >
+                <input
+                  value={newColName}
+                  onChange={(e) => setNewColName(e.target.value)}
+                  placeholder="新建本地收藏夹（与 GitHub Star 分离）"
+                  className="flex-1 rounded-xl border px-3 py-2 text-xs outline-none"
+                  style={{
+                    borderColor: 'var(--gw-border)',
+                    backgroundColor: 'var(--gw-canvas)',
+                    color: 'var(--gw-ink-primary)',
+                  }}
+                />
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1 rounded-xl px-3.5 py-2 text-xs font-bold text-white"
+                  style={{ backgroundColor: 'var(--gw-accent)' }}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  新建
+                </button>
+              </form>
+              {collections.length === 0 ? (
+                <p className="py-6 text-center text-xs" style={{ color: 'var(--gw-ink-muted)' }}>
+                  暂无收藏夹分组。
+                </p>
+              ) : (
+                collections.map((col) => (
+                  <div
+                    key={col.id}
+                    className="rounded-xl border p-3.5"
+                    style={{ borderColor: 'var(--gw-border)', backgroundColor: 'var(--gw-canvas)' }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-bold">
+                        📁 {col.name} ({col.repoIds.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => deleteCollection(col.id)}
+                        className="text-xs opacity-65 hover:opacity-100"
+                        style={{ color: 'var(--gw-danger)' }}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                    {col.repoIds.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {col.repoIds.map((rid) => (
+                          <button
+                            key={rid}
+                            type="button"
+                            onClick={() => openRepoDetail(resolveRepo(rid))}
+                            className="rounded-lg border px-2 py-1 font-mono text-[11px] font-semibold"
+                            style={{ borderColor: 'var(--gw-border)', backgroundColor: 'var(--gw-card)' }}
+                          >
+                            {rid}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {libTab === 'notes' && (
+            <div className="space-y-2.5">
+              {noteEntries.length === 0 ? (
+                <p className="py-6 text-center text-xs" style={{ color: 'var(--gw-ink-muted)' }}>
+                  暂无私密笔记，打开任意项目详情即可记录部署踩坑与灵感。
+                </p>
+              ) : (
+                noteEntries.map(({ repo, content }) => (
+                  <div
+                    key={repo.id}
+                    onClick={() => openRepoDetail(repo)}
+                    className="cursor-pointer rounded-xl border p-3.5 transition-colors hover:opacity-90"
+                    style={{ borderColor: 'var(--gw-border)', backgroundColor: 'var(--gw-canvas)' }}
+                  >
+                    <div className="font-mono text-xs font-bold" style={{ color: 'var(--gw-accent)' }}>
+                      {repo.id}
+                    </div>
+                    <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-xs" style={{ color: 'var(--gw-ink-secondary)' }}>
+                      {content}
+                    </p>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {libTab === 'offline' && (
+            <div className="space-y-2">
+              {offlineEntries.length === 0 ? (
+                <p className="py-6 text-center text-xs" style={{ color: 'var(--gw-ink-muted)' }}>
+                  暂无已缓存的 README，前往「每日早报」可一键缓存整期文档。
+                </p>
+              ) : (
+                offlineEntries.map(({ repo, entry }) => (
+                  <div
+                    key={repo.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5"
+                    style={{ borderColor: 'var(--gw-border)', backgroundColor: 'var(--gw-canvas)' }}
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate font-mono text-xs font-bold">{repo.id}</div>
+                      <div className="text-[11px]" style={{ color: 'var(--gw-ink-muted)' }}>
+                        {entry.chineseMarkdown ? '含官方中文 README · ' : ''}
+                        约 {Math.round(entry.originalMarkdown.length / 1024)} KB
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openReadmeReader(repo)}
+                      className="rounded-lg px-3 py-1.5 text-xs font-bold text-white"
+                      style={{ backgroundColor: 'var(--gw-accent)' }}
+                    >
+                      立即精读
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* 3. Explainable Local Interest Profile */}
+      <section
+        className="rounded-2xl border p-5"
+        style={{ backgroundColor: 'var(--gw-card)', borderColor: 'var(--gw-border)' }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Brain className="h-4 w-4" style={{ color: 'var(--gw-accent)' }} />
+            <h3 className="text-sm font-extrabold">本地可解释兴趣画像（7 天半衰期）</h3>
+          </div>
+          <div className="flex items-center gap-3 text-xs">
+            <label className="inline-flex cursor-pointer items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={settings.privacyDisableInterestTracking}
+                onChange={(e) => updateSettings({ privacyDisableInterestTracking: e.target.checked })}
+              />
+              暂停兴趣学习
+            </label>
+            {interestEvidences.length > 0 && (
+              <button
+                type="button"
+                onClick={clearInterestProfile}
+                className="font-semibold"
+                style={{ color: 'var(--gw-danger)' }}
+              >
+                一键清空
+              </button>
+            )}
+          </div>
+        </div>
+        <p className="mt-1 text-xs" style={{ color: 'var(--gw-ink-muted)' }}>
+          所有推荐权重均在浏览器本地透明计算，点击任意标签可屏蔽或恢复该兴趣信号：
+        </p>
+
+        {interestEvidences.length === 0 ? (
+          <div className="mt-3 text-xs" style={{ color: 'var(--gw-ink-muted)' }}>
+            浏览、标星或精读项目后，你的透明兴趣证据会出现在这里。
+          </div>
+        ) : (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {interestEvidences.slice(0, 18).map((ev) => {
+              const score = decayedWeight(ev);
+              return (
+                <button
+                  key={ev.key}
+                  type="button"
+                  onClick={() => toggleInterestBlock(ev.key)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-semibold transition-opacity"
+                  style={{
+                    borderColor: ev.blocked ? 'var(--gw-border)' : 'var(--gw-accent)',
+                    backgroundColor: ev.blocked ? 'var(--gw-chip-bg)' : 'var(--gw-accent-soft)',
+                    color: ev.blocked ? 'var(--gw-ink-muted)' : 'var(--gw-accent)',
+                    textDecoration: ev.blocked ? 'line-through' : 'none',
+                  }}
+                  title={`来源仓库数：${ev.sourceRepos.length}，点击${ev.blocked ? '恢复' : '屏蔽'}`}
+                >
+                  <span>{ev.label}</span>
+                  <span className="font-mono text-[10px] opacity-80">{score.toFixed(1)}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* 4. Settings: Theme + Data Source + AI Center */}
+      <div className="grid gap-5 md:grid-cols-2">
+        {/* Theme & Data Source */}
+        <section
+          className="space-y-4 rounded-2xl border p-5"
+          style={{ backgroundColor: 'var(--gw-card)', borderColor: 'var(--gw-border)' }}
+        >
+          <div>
+            <h3 className="text-sm font-extrabold">外观主题</h3>
+            <div className="mt-2.5 grid grid-cols-3 gap-2">
+              {themes.map((t) => {
+                const Icon = t.icon;
+                const active = settings.theme === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setTheme(t.id)}
+                    className="flex flex-col items-center gap-1 rounded-xl border p-2.5 text-center transition-all"
+                    style={{
+                      borderColor: active ? 'var(--gw-accent)' : 'var(--gw-border)',
+                      backgroundColor: active ? 'var(--gw-accent-soft)' : 'var(--gw-canvas)',
+                    }}
+                  >
+                    <Icon className="h-4 w-4" style={{ color: active ? 'var(--gw-accent)' : 'var(--gw-ink-secondary)' }} />
+                    <span className="text-xs font-bold">{t.label}</span>
+                    <span className="text-[10px]" style={{ color: 'var(--gw-ink-muted)' }}>
+                      {t.desc}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="border-t pt-4" style={{ borderColor: 'var(--gw-border)' }}>
+            <div className="flex items-center gap-1.5 text-sm font-extrabold">
+              <Database className="h-4 w-4" style={{ color: 'var(--gw-accent)' }} />
+              静态数据源与图片加速
+            </div>
+            <p className="mt-1 text-xs" style={{ color: 'var(--gw-ink-muted)' }}>
+              默认优先使用同源 GitHub Pages，故障自动回退 jsDelivr CDN；Fork 自建用户可填入自己的源地址。
+            </p>
+            <div className="mt-2.5 space-y-2">
+              <input
+                value={dataUrlDraft}
+                onChange={(e) => setDataUrlDraft(e.target.value)}
+                placeholder="自定义静态源（留空则自动多源回退）"
+                className="w-full rounded-xl border px-3 py-2 text-xs outline-none"
+                style={{
+                  borderColor: 'var(--gw-border)',
+                  backgroundColor: 'var(--gw-canvas)',
+                  color: 'var(--gw-ink-primary)',
+                }}
+              />
+              <input
+                value={proxyDraft}
+                onChange={(e) => setProxyDraft(e.target.value)}
+                placeholder="图片代理模板（可选，如 https://wsrv.nl/?url={url}）"
+                className="w-full rounded-xl border px-3 py-2 text-xs outline-none"
+                style={{
+                  borderColor: 'var(--gw-border)',
+                  backgroundColor: 'var(--gw-canvas)',
+                  color: 'var(--gw-ink-primary)',
+                }}
+              />
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearStaticFeedCache();
+                    updateSettings({
+                      customDataBaseUrl: dataUrlDraft.trim(),
+                      imageProxyTemplate: proxyDraft.trim(),
+                    });
+                    showToast('数据源设置已保存并生效', 'success');
+                  }}
+                  className="rounded-xl px-3.5 py-2 text-xs font-bold text-white"
+                  style={{ backgroundColor: 'var(--gw-accent)' }}
+                >
+                  保存数据源
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleProbeSources()}
+                  disabled={probing}
+                  className="rounded-xl border px-3.5 py-2 text-xs font-bold"
+                  style={{ borderColor: 'var(--gw-border)', color: 'var(--gw-ink-primary)' }}
+                >
+                  {probing ? '测速中…' : '多源测速'}
+                </button>
+              </div>
+              {probeResults && (
+                <div className="space-y-1.5 pt-1">
+                  {probeResults.map((r) => (
+                    <div
+                      key={r.baseUrl}
+                      className="flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-[11px]"
+                      style={{ borderColor: 'var(--gw-border)', backgroundColor: 'var(--gw-canvas)' }}
+                    >
+                      <span className="truncate font-semibold">{r.label}</span>
+                      <span style={{ color: r.ok ? 'var(--gw-success)' : 'var(--gw-danger)' }}>
+                        {r.ok ? `${r.latencyMs} ms · ${r.latestDaily}` : r.error}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* AI Model Center */}
+        <section
+          className="space-y-3 rounded-2xl border p-5"
+          style={{ backgroundColor: 'var(--gw-card)', borderColor: 'var(--gw-border)' }}
+        >
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1.5 text-sm font-extrabold">
+              <Cpu className="h-4 w-4" style={{ color: 'var(--gw-accent)' }} />
+              AI 模型中心（OpenAI 兼容）
+            </div>
+            <span className="text-[11px] font-semibold" style={{ color: 'var(--gw-ink-muted)' }}>
+              今日 {formatCompactNumber(settings.aiTokensUsedToday)} / {formatCompactNumber(settings.aiDailyTokenBudget)} tokens
+            </span>
+          </div>
+
+          <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--gw-chip-bg)' }}>
+            <div
+              className="h-full rounded-full transition-all"
+              style={{
+                width: `${tokenUsagePct}%`,
+                backgroundColor: tokenUsagePct > 85 ? 'var(--gw-danger)' : 'var(--gw-accent)',
+              }}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+            {AI_PROVIDER_PRESETS.map((p) => {
+              const active = settings.aiPresetId === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() =>
+                    updateSettings({
+                      aiPresetId: p.id,
+                      aiBaseUrl: p.baseUrl || settings.aiBaseUrl,
+                      aiModel: p.defaultModel || settings.aiModel,
+                    })
+                  }
+                  className="rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors"
+                  style={{
+                    borderColor: active ? 'var(--gw-accent)' : 'var(--gw-border)',
+                    backgroundColor: active ? 'var(--gw-accent-soft)' : 'var(--gw-canvas)',
+                    color: active ? 'var(--gw-accent)' : 'var(--gw-ink-secondary)',
+                  }}
+                >
+                  {p.name}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="space-y-2">
+            <input
+              value={settings.aiBaseUrl}
+              onChange={(e) => updateSettings({ aiBaseUrl: e.target.value })}
+              placeholder="API Base URL（如 https://api.deepseek.com/v1）"
+              className="w-full rounded-xl border px-3 py-2 text-xs outline-none"
+              style={{
+                borderColor: 'var(--gw-border)',
+                backgroundColor: 'var(--gw-canvas)',
+                color: 'var(--gw-ink-primary)',
+              }}
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                value={settings.aiModel}
+                onChange={(e) => updateSettings({ aiModel: e.target.value })}
+                placeholder="模型名称"
+                className="rounded-xl border px-3 py-2 text-xs outline-none"
+                style={{
+                  borderColor: 'var(--gw-border)',
+                  backgroundColor: 'var(--gw-canvas)',
+                  color: 'var(--gw-ink-primary)',
+                }}
+              />
+              <input
+                type="number"
+                value={settings.aiDailyTokenBudget}
+                onChange={(e) => updateSettings({ aiDailyTokenBudget: Math.max(0, Number(e.target.value) || 0) })}
+                placeholder="每日 Token 预算"
+                className="rounded-xl border px-3 py-2 text-xs outline-none"
+                style={{
+                  borderColor: 'var(--gw-border)',
+                  backgroundColor: 'var(--gw-canvas)',
+                  color: 'var(--gw-ink-primary)',
+                }}
+              />
+            </div>
+            <input
+              type="password"
+              value={aiKeyDraft}
+              onChange={(e) => setAiKeyDraft(e.target.value)}
+              placeholder="API Key（仅存本地浏览器，Ollama 可留空）"
+              className="w-full rounded-xl border px-3 py-2 text-xs outline-none"
+              style={{
+                borderColor: 'var(--gw-border)',
+                backgroundColor: 'var(--gw-canvas)',
+                color: 'var(--gw-ink-primary)',
+              }}
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  saveAiApiKey(aiKeyDraft);
+                  showToast('AI 模型配置已保存', 'success');
+                }}
+                className="rounded-xl px-3.5 py-2 text-xs font-bold text-white"
+                style={{ backgroundColor: 'var(--gw-accent)' }}
+              >
+                保存配置
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleTestAi()}
+                disabled={testingAi}
+                className="inline-flex items-center gap-1 rounded-xl border px-3.5 py-2 text-xs font-bold"
+                style={{ borderColor: 'var(--gw-border)', color: 'var(--gw-ink-primary)' }}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {testingAi ? '测试中…' : '测试连通性'}
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {/* 5. Android APK & Repo Footer */}
+      <section
+        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4"
+        style={{ backgroundColor: 'var(--gw-card)', borderColor: 'var(--gw-border)' }}
+      >
+        <div>
+          <div className="text-sm font-extrabold">GitWan（极玩开源）多端生态</div>
+          <div className="text-xs" style={{ color: 'var(--gw-ink-muted)' }}>
+            Web 版与 Android 客户端共享同一套零成本云端早报与技术栈内容池，MIT 开源。
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <a
+            href={REPO_RELEASES_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-white"
+            style={{ backgroundColor: 'var(--gw-accent)' }}
+          >
+            <Download className="h-3.5 w-3.5" />
+            下载 Android APK
+          </a>
+          <a
+            href={REPO_GITHUB_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold"
+            style={{ borderColor: 'var(--gw-border)', color: 'var(--gw-ink-primary)' }}
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            查看源码 / Fork 自建
+          </a>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function RepoCompactList({
+  items,
+  emptyText,
+  onOpen,
+  onRead,
+}: {
+  items: RepoItem[];
+  emptyText: string;
+  onOpen: (repo: RepoItem) => void;
+  onRead: (repo: RepoItem) => void;
+}) {
+  if (items.length === 0) {
+    return (
+      <p className="py-6 text-center text-xs" style={{ color: 'var(--gw-ink-muted)' }}>
+        {emptyText}
+      </p>
+    );
+  }
+  return (
+    <div className="grid gap-2 sm:grid-cols-2">
+      {items.map((repo) => (
+        <div
+          key={repo.id}
+          onClick={() => onOpen(repo)}
+          className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-3 transition-colors hover:opacity-90"
+          style={{ borderColor: 'var(--gw-border)', backgroundColor: 'var(--gw-canvas)' }}
+        >
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-mono text-xs font-bold">{repo.id}</div>
+            <div className="mt-0.5 truncate text-[11px]" style={{ color: 'var(--gw-ink-muted)' }}>
+              {repo.zhTitle || repo.desc || '点击查看详情'}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRead(repo);
+            }}
+            className="shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-bold"
+            style={{ borderColor: 'var(--gw-border)', color: 'var(--gw-accent)' }}
+          >
+            README
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}

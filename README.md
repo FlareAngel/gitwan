@@ -1,6 +1,8 @@
 # GitWan（极玩开源）
 
-> **现代极客卡片风的跨平台开源项目发现与沉浸阅读 App（Flutter · Android / iOS）**
+> **现代极客卡片风的跨平台开源项目发现与沉浸阅读平台（Web 在线版 · Flutter Android / iOS）**
+>
+> 🌐 **在线网页版（GitHub Pages）**：https://buguoshixc.github.io/gitwan/
 >
 > 融合“双列瀑布流的轻快逛街感”与“GitHub 开发者工具的实用深度”——零后端、零月费云端早报流水线，支持社区 **Fork 一键自建 & 免编译切换数据源**。
 
@@ -87,7 +89,18 @@ npm test
 npm run run-pipeline -- --out-dir ./out
 ```
 
-### 2. Flutter 客户端（`app/`）
+### 2. 网页版客户端（`web/`）
+
+```bash
+cd web
+npm install
+npm run dev      # 本地开发预览
+npm run build    # TypeScript 类型检查 + 生产构建（输出至 web/dist）
+```
+
+推送至 `main` 分支（修改 `web/**`）后，`.github/workflows/deploy-web.yml` 会自动构建并将网页版与 `data` 分支 JSON 数据同源合并发布到 GitHub Pages（`https://<你的用户名>.github.io/gitwan/`），与 Android 客户端共用同一份静态数据源且互不干扰。
+
+### 3. Flutter 客户端（`app/`）
 
 ```bash
 cd app

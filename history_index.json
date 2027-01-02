@@ -1,0 +1,370 @@
+{
+  "updatedAt": "2027-01-02T02:49:30.151Z",
+  "entries": {
+    "nextlevelbuilder/ui-ux-pro-max-skill": {
+      "id": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "lastFeaturedAt": "2026-12-27",
+      "starsAtFeatured": 173094
+    },
+    "alibaba/open-code-review": {
+      "id": "alibaba/open-code-review",
+      "lastFeaturedAt": "2026-12-27",
+      "starsAtFeatured": 61941
+    },
+    "thysrael/horizon": {
+      "id": "Thysrael/Horizon",
+      "lastFeaturedAt": "2026-12-27",
+      "starsAtFeatured": 19737
+    },
+    "kalil0321/reverse-api-engineer": {
+      "id": "kalil0321/reverse-api-engineer",
+      "lastFeaturedAt": "2026-12-27",
+      "starsAtFeatured": 13034
+    },
+    "anthropics/claude-code-action": {
+      "id": "anthropics/claude-code-action",
+      "lastFeaturedAt": "2026-12-27",
+      "starsAtFeatured": 11041
+    },
+    "rxinnotrstar/rxinns-video-museum": {
+      "id": "RxinnotRstar/Rxinns-video-museum",
+      "lastFeaturedAt": "2026-12-27",
+      "starsAtFeatured": 6360
+    },
+    "sergebulaev/linkedin-skills": {
+      "id": "sergebulaev/linkedin-skills",
+      "lastFeaturedAt": "2026-12-27",
+      "starsAtFeatured": 7335
+    },
+    "google/or-tools": {
+      "id": "google/or-tools",
+      "lastFeaturedAt": "2026-12-27",
+      "starsAtFeatured": 15383
+    },
+    "fursonek/smooth": {
+      "id": "fursonek/smooth",
+      "lastFeaturedAt": "2026-12-27",
+      "starsAtFeatured": 6446
+    },
+    "context-dot-dev/blood-browser": {
+      "id": "context-dot-dev/blood-browser",
+      "lastFeaturedAt": "2026-12-29",
+      "starsAtFeatured": 4372
+    },
+    "0x0funky/agent-sprite-forge": {
+      "id": "0x0funky/agent-sprite-forge",
+      "lastFeaturedAt": "2027-01-02",
+      "starsAtFeatured": 16750
+    },
+    "thesysdev/openui": {
+      "id": "thesysdev/openui",
+      "lastFeaturedAt": "2026-12-27",
+      "starsAtFeatured": 26879
+    },
+    "agegr/pi-web": {
+      "id": "agegr/pi-web",
+      "lastFeaturedAt": "2026-12-27",
+      "starsAtFeatured": 9337
+    },
+    "whstudio123/chipcell": {
+      "id": "whstudio123/ChipCell",
+      "lastFeaturedAt": "2026-12-27",
+      "starsAtFeatured": 1244
+    },
+    "cihataykas/talktofit-3d-exercises": {
+      "id": "cihataykas/talktofit-3d-exercises",
+      "lastFeaturedAt": "2026-12-27",
+      "starsAtFeatured": 1017
+    },
+    "jualatikah/rob": {
+      "id": "jualatikah/rob",
+      "lastFeaturedAt": "2026-12-27",
+      "starsAtFeatured": 1534
+    },
+    "pingdotgg/t3os": {
+      "id": "pingdotgg/t3os",
+      "lastFeaturedAt": "2026-12-27",
+      "starsAtFeatured": 1370
+    },
+    "anomalyco/bloodshot": {
+      "id": "anomalyco/bloodshot",
+      "lastFeaturedAt": "2026-12-30",
+      "starsAtFeatured": 6931
+    },
+    "n8n-io/n8n": {
+      "id": "n8n-io/n8n",
+      "lastFeaturedAt": "2026-12-27",
+      "starsAtFeatured": 215684
+    },
+    "ohmyzsh/ohmyzsh": {
+      "id": "ohmyzsh/ohmyzsh",
+      "lastFeaturedAt": "2026-12-27",
+      "starsAtFeatured": 191695
+    },
+    "heyputer/everything": {
+      "id": "HeyPuter/everything",
+      "lastFeaturedAt": "2026-12-28",
+      "starsAtFeatured": 14686
+    },
+    "opendatalab/mineru": {
+      "id": "opendatalab/MinerU",
+      "lastFeaturedAt": "2026-12-28",
+      "starsAtFeatured": 87290
+    },
+    "openai/whisper": {
+      "id": "openai/whisper",
+      "lastFeaturedAt": "2026-12-28",
+      "starsAtFeatured": 116348
+    },
+    "nvidia/warp": {
+      "id": "NVIDIA/warp",
+      "lastFeaturedAt": "2026-12-28",
+      "starsAtFeatured": 8124
+    },
+    "panniantong/agent-reach": {
+      "id": "Panniantong/Agent-Reach",
+      "lastFeaturedAt": "2026-12-28",
+      "starsAtFeatured": 126894
+    },
+    "google-gemini/demolab": {
+      "id": "google-gemini/demolab",
+      "lastFeaturedAt": "2026-12-28",
+      "starsAtFeatured": 11350
+    },
+    "lusor-ai/lusor": {
+      "id": "lusor-ai/lusor",
+      "lastFeaturedAt": "2026-12-28",
+      "starsAtFeatured": 1821
+    },
+    "thornminister31/lossless-scaling-desktop": {
+      "id": "ThornMinister31/Lossless-Scaling-Desktop",
+      "lastFeaturedAt": "2026-12-28",
+      "starsAtFeatured": 1643
+    },
+    "everettjf/pocketnt": {
+      "id": "everettjf/PocketNT",
+      "lastFeaturedAt": "2026-12-31",
+      "starsAtFeatured": 3446
+    },
+    "brocketdesign/cat-cursor": {
+      "id": "brocketdesign/cat-cursor",
+      "lastFeaturedAt": "2026-12-28",
+      "starsAtFeatured": 1152
+    },
+    "bittersecurity/decepticon": {
+      "id": "BitterSecurity/Decepticon",
+      "lastFeaturedAt": "2026-12-29",
+      "starsAtFeatured": 28570
+    },
+    "thisnick/agent-wechat": {
+      "id": "thisnick/agent-wechat",
+      "lastFeaturedAt": "2026-12-29",
+      "starsAtFeatured": 4011
+    },
+    "hacksider/deep-live-cam": {
+      "id": "hacksider/Deep-Live-Cam",
+      "lastFeaturedAt": "2026-12-29",
+      "starsAtFeatured": 103014
+    },
+    "yushui2022/moltskin-browser": {
+      "id": "yushui2022/Moltskin-Browser",
+      "lastFeaturedAt": "2026-12-29",
+      "starsAtFeatured": 1801
+    },
+    "liteloadercc/liteloadercc": {
+      "id": "LiteLoaderCC/LiteloaderCC",
+      "lastFeaturedAt": "2026-12-29",
+      "starsAtFeatured": 2603
+    },
+    "canaone-ca/canada-one": {
+      "id": "canaone-ca/canada-one",
+      "lastFeaturedAt": "2026-12-29",
+      "starsAtFeatured": 1958
+    },
+    "imetn/homelab-os": {
+      "id": "imetn/homelab-os",
+      "lastFeaturedAt": "2026-12-29",
+      "starsAtFeatured": 1150
+    },
+    "flutter/flutter": {
+      "id": "flutter/flutter",
+      "lastFeaturedAt": "2026-12-29",
+      "starsAtFeatured": 181909
+    },
+    "anomalyco/opencode": {
+      "id": "anomalyco/opencode",
+      "lastFeaturedAt": "2026-12-29",
+      "starsAtFeatured": 237322
+    },
+    "mattpocock/skills": {
+      "id": "mattpocock/skills",
+      "lastFeaturedAt": "2026-12-30",
+      "starsAtFeatured": 360982
+    },
+    "pbakaus/impeccable": {
+      "id": "pbakaus/impeccable",
+      "lastFeaturedAt": "2026-12-30",
+      "starsAtFeatured": 133121
+    },
+    "infiniflow/ragflow": {
+      "id": "infiniflow/ragflow",
+      "lastFeaturedAt": "2026-12-30",
+      "starsAtFeatured": 96747
+    },
+    "shinyobjectz/raea": {
+      "id": "shinyobjectz/raea",
+      "lastFeaturedAt": "2026-12-30",
+      "starsAtFeatured": 7984
+    },
+    "nvidia/noca": {
+      "id": "NVIDIA/NOCA",
+      "lastFeaturedAt": "2026-12-30",
+      "starsAtFeatured": 14551
+    },
+    "gamer92000/echo-dot-assist": {
+      "id": "Gamer92000/echo-dot-assist",
+      "lastFeaturedAt": "2026-12-30",
+      "starsAtFeatured": 4568
+    },
+    "zhinea/tinydroid": {
+      "id": "zhinea/tinydroid",
+      "lastFeaturedAt": "2027-01-02",
+      "starsAtFeatured": 5471
+    },
+    "naryuki/droidmony": {
+      "id": "NarYuki/Droidmony",
+      "lastFeaturedAt": "2027-01-01",
+      "starsAtFeatured": 3311
+    },
+    "agentlylabs/openfactory": {
+      "id": "AgentlyLabs/OpenFactory",
+      "lastFeaturedAt": "2026-12-30",
+      "starsAtFeatured": 1194
+    },
+    "firecrawl/firecrawl": {
+      "id": "firecrawl/firecrawl",
+      "lastFeaturedAt": "2026-12-31",
+      "starsAtFeatured": 226500
+    },
+    "physicsdolphin/nv-uefi-unlocker": {
+      "id": "physicsdolphin/nv-uefi-unlocker",
+      "lastFeaturedAt": "2026-12-31",
+      "starsAtFeatured": 6071
+    },
+    "nousresearch/hermes-agent": {
+      "id": "NousResearch/hermes-agent",
+      "lastFeaturedAt": "2026-12-31",
+      "starsAtFeatured": 278286
+    },
+    "obra/superpowers": {
+      "id": "obra/superpowers",
+      "lastFeaturedAt": "2026-12-31",
+      "starsAtFeatured": 346185
+    },
+    "cursor/plugins": {
+      "id": "cursor/plugins",
+      "lastFeaturedAt": "2026-12-31",
+      "starsAtFeatured": 32903
+    },
+    "openbmb/voxcpm": {
+      "id": "OpenBMB/VoxCPM",
+      "lastFeaturedAt": "2026-12-31",
+      "starsAtFeatured": 46798
+    },
+    "deadinternetstudios/wet-pixels": {
+      "id": "DeadInternetStudios/wet-pixels",
+      "lastFeaturedAt": "2027-01-02",
+      "starsAtFeatured": 5346
+    },
+    "alisharjeell/buadive": {
+      "id": "AliSharjeell/BUADive",
+      "lastFeaturedAt": "2026-12-31",
+      "starsAtFeatured": 1319
+    },
+    "andrewtdiz/anime-pilot": {
+      "id": "andrewtdiz/anime-pilot",
+      "lastFeaturedAt": "2026-12-31",
+      "starsAtFeatured": 1269
+    },
+    "bytedance/deer-flow": {
+      "id": "bytedance/deer-flow",
+      "lastFeaturedAt": "2027-01-01",
+      "starsAtFeatured": 88336
+    },
+    "keygraphhq/shannon": {
+      "id": "KeygraphHQ/shannon",
+      "lastFeaturedAt": "2027-01-01",
+      "starsAtFeatured": 56033
+    },
+    "openbmb/minicpm-o": {
+      "id": "OpenBMB/MiniCPM-o",
+      "lastFeaturedAt": "2027-01-01",
+      "starsAtFeatured": 28082
+    },
+    "soxoj/maigret": {
+      "id": "soxoj/maigret",
+      "lastFeaturedAt": "2027-01-01",
+      "starsAtFeatured": 43004
+    },
+    "anhao/ai-pose-gallery-zh": {
+      "id": "anhao/ai-pose-gallery-zh",
+      "lastFeaturedAt": "2027-01-01",
+      "starsAtFeatured": 13749
+    },
+    "hatchet-dev/hatchet": {
+      "id": "hatchet-dev/hatchet",
+      "lastFeaturedAt": "2027-01-01",
+      "starsAtFeatured": 8796
+    },
+    "windysha/windroid": {
+      "id": "WindySha/WinDroid",
+      "lastFeaturedAt": "2027-01-01",
+      "starsAtFeatured": 1325
+    },
+    "eddizege/nobody": {
+      "id": "EddizEge/nobody",
+      "lastFeaturedAt": "2027-01-01",
+      "starsAtFeatured": 1252
+    },
+    "spynovastaple/lossless-scaling-desktop": {
+      "id": "Spynovastaple/Lossless-Scaling-Desktop",
+      "lastFeaturedAt": "2027-01-01",
+      "starsAtFeatured": 1156
+    },
+    "davidhdev/react-bits": {
+      "id": "DavidHDev/react-bits",
+      "lastFeaturedAt": "2027-01-02",
+      "starsAtFeatured": 56777
+    },
+    "unslothai/unsloth": {
+      "id": "unslothai/unsloth",
+      "lastFeaturedAt": "2027-01-02",
+      "starsAtFeatured": 86631
+    },
+    "huggingface/speech-to-speech": {
+      "id": "huggingface/speech-to-speech",
+      "lastFeaturedAt": "2027-01-02",
+      "starsAtFeatured": 14791
+    },
+    "google/osv-scanner": {
+      "id": "google/osv-scanner",
+      "lastFeaturedAt": "2027-01-02",
+      "starsAtFeatured": 12681
+    },
+    "t8y2/motty": {
+      "id": "t8y2/motty",
+      "lastFeaturedAt": "2027-01-02",
+      "starsAtFeatured": 6972
+    },
+    "alexsjones/llmfit": {
+      "id": "AlexsJones/llmfit",
+      "lastFeaturedAt": "2027-01-02",
+      "starsAtFeatured": 42507
+    },
+    "ladybirdbrowser/ladybird": {
+      "id": "LadybirdBrowser/ladybird",
+      "lastFeaturedAt": "2027-01-02",
+      "starsAtFeatured": 73650
+    }
+  }
+}

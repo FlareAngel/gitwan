@@ -1,0 +1,292 @@
+{
+  "id": "hardware",
+  "name": "硬件 & 机器人",
+  "updatedAt": "2027-01-02T02:49:30.150Z",
+  "items": [
+    {
+      "id": "NVIDIA/warp",
+      "name": "warp",
+      "owner": "NVIDIA",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/1728152?v=4",
+      "defaultBranch": "main",
+      "stars": 8780,
+      "starsDelta24h": 680,
+      "forks": 873,
+      "language": "Python",
+      "license": "Apache-2.0",
+      "topics": [
+        "cuda",
+        "differentiable-programming",
+        "gpu",
+        "gpu-acceleration",
+        "nvidia",
+        "nvidia-warp",
+        "python"
+      ],
+      "category": "hardware",
+      "zhTitle": "NVIDIA Warp：用 Python 写可微 GPU 仿真与机器人内核",
+      "painPoint": "手写 CUDA 门槛高，纯 Python 跑物理仿真性能又撑不住",
+      "highlights": [
+        "Python JIT 编译",
+        "可微 GPU 内核",
+        "物理与几何原语"
+      ],
+      "desc": "A Python framework for GPU-accelerated simulation, robotics, and machine learning.",
+      "images": [
+        "https://raw.githubusercontent.com/NVIDIA/warp/main/docs/img/header.jpg",
+        "https://media.githubusercontent.com/media/NVIDIA/warp/refs/heads/main/docs/img/examples/core_dem.png",
+        "https://media.githubusercontent.com/media/NVIDIA/warp/refs/heads/main/docs/img/examples/core_fluid.png",
+        "https://media.githubusercontent.com/media/NVIDIA/warp/refs/heads/main/docs/img/examples/core_graph_capture.png",
+        "https://media.githubusercontent.com/media/NVIDIA/warp/refs/heads/main/docs/img/examples/core_mesh.png"
+      ],
+      "coverType": "readme",
+      "aspectHint": 1.04,
+      "htmlUrl": "https://github.com/NVIDIA/warp",
+      "createdAt": "2022-03-18T21:56:23Z",
+      "updatedAt": "2026-12-29T04:17:05Z",
+      "pushedAt": "2026-12-22T18:35:53Z",
+      "trendingSource": "trending_daily",
+      "aiEnriched": true
+    },
+    {
+      "id": "ruvnet/RuView",
+      "name": "RuView",
+      "owner": "ruvnet",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/2934394?v=4",
+      "defaultBranch": "main",
+      "stars": 111068,
+      "starsDelta24h": 0,
+      "forks": 14275,
+      "language": "Rust",
+      "license": "MIT",
+      "topics": [
+        "claude",
+        "claude-code",
+        "esp32",
+        "firmware",
+        "home-assistant",
+        "home-automation",
+        "iot",
+        "mcp"
+      ],
+      "category": "hardware",
+      "zhTitle": "用普通 WiFi 感知人体：呼吸、心率与空间存在",
+      "painPoint": "摄像头监控有隐私顾虑，黑暗与遮挡场景直接失效",
+      "highlights": [
+        "无需摄像头",
+        "穿透墙壁感知",
+        "兼容主流智能家居"
+      ],
+      "desc": "π RuView turns commodity WiFi signals into real-time spatial intelligence, vital sign monitoring, and presence detection — all without a single pixel of video.",
+      "images": [
+        "https://raw.githubusercontent.com/ruvnet/RuView/main/assets/v2-screen.png"
+      ],
+      "coverType": "readme",
+      "aspectHint": 1.06,
+      "htmlUrl": "https://github.com/ruvnet/RuView",
+      "createdAt": "2025-06-07T04:32:30Z",
+      "updatedAt": "2027-01-02T02:44:54Z",
+      "pushedAt": "2027-01-02T00:21:00Z",
+      "trendingSource": "stack",
+      "aiEnriched": true
+    },
+    {
+      "id": "commaai/openpilot",
+      "name": "openpilot",
+      "owner": "commaai",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/16128714?v=4",
+      "defaultBranch": "master",
+      "stars": 67022,
+      "starsDelta24h": 0,
+      "forks": 11765,
+      "language": "Python",
+      "license": "MIT",
+      "topics": [
+        "advanced-driver-assistance-systems",
+        "driver-assistance-systems",
+        "robotics"
+      ],
+      "category": "hardware",
+      "zhTitle": "开源辅助驾驶系统，为 300+ 车型升级驾驶辅助",
+      "painPoint": "原厂辅助驾驶功能孱弱，封闭系统难以研究和改进",
+      "highlights": [
+        "支持 325+ 车型",
+        "配套 comma four",
+        "开源可研究"
+      ],
+      "desc": "openpilot is an operating system for robotics. Currently, it upgrades the driver assistance system on 300+ supported cars.",
+      "images": [
+        "https://repository-images.githubusercontent.com/74627617/c844cfba-1158-4aa9-9b48-ee3700fb5177"
+      ],
+      "coverType": "social",
+      "aspectHint": 1.22,
+      "htmlUrl": "https://github.com/commaai/openpilot",
+      "createdAt": "2016-11-24T01:33:30Z",
+      "updatedAt": "2027-01-02T02:03:19Z",
+      "pushedAt": "2027-01-02T01:40:26Z",
+      "trendingSource": "stack",
+      "aiEnriched": true
+    },
+    {
+      "id": "Developer-Y/cs-video-courses",
+      "name": "cs-video-courses",
+      "owner": "Developer-Y",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/22699926?v=4",
+      "defaultBranch": "master",
+      "stars": 85311,
+      "starsDelta24h": 0,
+      "forks": 11669,
+      "language": null,
+      "license": null,
+      "topics": [
+        "algorithms",
+        "bioinformatics",
+        "computational-biology",
+        "computational-physics",
+        "computer-architecture",
+        "computer-science",
+        "computer-vision",
+        "database-systems"
+      ],
+      "category": "hardware",
+      "zhTitle": "计算机科学视频课程清单，从算法到体系结构",
+      "painPoint": "自学 CS 找不到成体系的公开课，视频资源散落各处",
+      "highlights": [
+        "覆盖多子领域",
+        "视频课程链接",
+        "社区贡献维护"
+      ],
+      "desc": "List of Computer Science courses with video lectures.",
+      "images": [],
+      "coverType": "poster",
+      "aspectHint": 0.91,
+      "htmlUrl": "https://github.com/Developer-Y/cs-video-courses",
+      "createdAt": "2016-10-21T17:02:11Z",
+      "updatedAt": "2027-01-02T02:38:30Z",
+      "pushedAt": "2027-01-01T10:25:05Z",
+      "trendingSource": "stack",
+      "aiEnriched": true
+    },
+    {
+      "id": "AtsushiSakai/PythonRobotics",
+      "name": "PythonRobotics",
+      "owner": "AtsushiSakai",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/3813847?v=4",
+      "defaultBranch": "master",
+      "stars": 31296,
+      "starsDelta24h": 0,
+      "forks": 7502,
+      "language": "Python",
+      "license": "Other",
+      "topics": [
+        "algorithm",
+        "animation",
+        "autonomous-driving",
+        "autonomous-navigation",
+        "autonomous-vehicles",
+        "control",
+        "cvxpy",
+        "ekf"
+      ],
+      "category": "hardware",
+      "zhTitle": "Python 机器人算法教科书，代码配动画逐一看懂",
+      "painPoint": "机器人算法论文难以落地，缺少可运行的可视化实现",
+      "highlights": [
+        "算法配动画",
+        "覆盖定位规划",
+        "可直接当教材"
+      ],
+      "desc": "Python sample codes and textbook for robotics algorithms.",
+      "images": [
+        "https://raw.githubusercontent.com/AtsushiSakai/PythonRoboticsGifs/5abf69412ae056a2f30ba562a1c04600b6062fe4/Localization/gps_imu_fusion/animation.gif",
+        "https://raw.githubusercontent.com/AtsushiSakai/PythonRoboticsGifs/master/Localization/particle_filter/animation.gif",
+        "https://raw.githubusercontent.com/AtsushiSakai/PythonRoboticsGifs/master/Localization/histogram_filter/animation.gif",
+        "https://raw.githubusercontent.com/AtsushiSakai/PythonRoboticsGifs/master/Mapping/gaussian_grid_map/animation.gif",
+        "https://raw.githubusercontent.com/AtsushiSakai/PythonRoboticsGifs/master/Mapping/raycasting_grid_map/animation.gif"
+      ],
+      "coverType": "readme",
+      "aspectHint": 1.16,
+      "htmlUrl": "https://github.com/AtsushiSakai/PythonRobotics",
+      "createdAt": "2016-03-21T09:34:43Z",
+      "updatedAt": "2027-01-02T02:10:27Z",
+      "pushedAt": "2027-01-01T04:15:05Z",
+      "trendingSource": "stack",
+      "aiEnriched": true
+    },
+    {
+      "id": "earthtojake/text-to-cad",
+      "name": "text-to-cad",
+      "owner": "earthtojake",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/10742417?v=4",
+      "defaultBranch": "main",
+      "stars": 29697,
+      "starsDelta24h": 0,
+      "forks": 2845,
+      "language": "Python",
+      "license": "MIT",
+      "topics": [
+        "agents",
+        "ai-agents",
+        "cad",
+        "mechanical-engineering",
+        "robotics",
+        "step",
+        "stl",
+        "stp"
+      ],
+      "category": "hardware",
+      "zhTitle": "让 AI 代理直接写出可制造的 CAD 零件与装配",
+      "painPoint": "CAD 建模门槛高，参数化零件设计重复劳动太多",
+      "highlights": [
+        "自然语言出模型",
+        "输出 STEP 装配",
+        "接入多种 Agent"
+      ],
+      "desc": "Design physical products with AI",
+      "images": [
+        "https://raw.githubusercontent.com/earthtojake/text-to-cad/main/apps/docs/public/screenshots/codex-w16-engine.webp"
+      ],
+      "coverType": "readme",
+      "aspectHint": 1.05,
+      "htmlUrl": "https://github.com/earthtojake/text-to-cad",
+      "createdAt": "2026-04-22T01:09:45Z",
+      "updatedAt": "2027-01-02T01:08:10Z",
+      "pushedAt": "2026-12-31T07:15:11Z",
+      "trendingSource": "stack",
+      "aiEnriched": true
+    },
+    {
+      "id": "whstudio123/ChipCell",
+      "name": "ChipCell",
+      "owner": "whstudio123",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/62082964?v=4",
+      "defaultBranch": "main",
+      "stars": 1244,
+      "starsDelta24h": 0,
+      "forks": 252,
+      "language": "C",
+      "license": "GPL-3.0",
+      "topics": [],
+      "category": "hardware",
+      "zhTitle": "把 LTE 基站塞进单颗 ESP32：手机 4G 打开一个网页",
+      "painPoint": "想亲手验证蜂窝协议栈，却要整套基站硬件与授权",
+      "highlights": [
+        "单片 ESP32 充当基站",
+        "认证测试 SIM 并供网页",
+        "需屏蔽室，禁止外发"
+      ],
+      "desc": "A single-chip LTE base station on ESP32-S31. One microcontroller authenticates a test SIM and serves a web page to a phone over 4G. Tested on iPhone 16 and vivo S17t in a shielded lab.",
+      "images": [
+        "https://raw.githubusercontent.com/whstudio123/ChipCell/main/docs/rf/ht20_cap_60.png"
+      ],
+      "coverType": "readme",
+      "aspectHint": 1.16,
+      "htmlUrl": "https://github.com/whstudio123/ChipCell",
+      "createdAt": "2026-12-21T10:00:52Z",
+      "updatedAt": "2026-12-27T03:04:58Z",
+      "pushedAt": "2026-12-22T05:55:05Z",
+      "trendingSource": "new_7d",
+      "aiEnriched": true
+    }
+  ]
+}
